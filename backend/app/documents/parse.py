@@ -7,15 +7,14 @@ log = logging.getLogger(__name__)
 
 EMPTY_PAGE_RATIO = 0.30
 MIN_CHARS_PER_PAGE = 100
-# Smallest amount of total extracted text that makes us trust pypdf rather
-# than triggering the unstructured fallback. Tuned so a short receipt or
-# single-paragraph note ingests cleanly even in prod where unstructured
-# isn't installed; only documents with virtually no text fall back.
-MIN_TOTAL_CHARS_TO_TRUST_PYPDF = 200
 
 
 class NoTextLayerError(ValueError):
     """Raised when a PDF has no extractable text — scanned doc, no OCR at MVP."""
+
+
+class FallbackParserUnavailable(RuntimeError):
+    """Raised when the unstructured fallback parser isn't installed."""
 
 
 def parse_pdf(path: Path) -> list[tuple[int, str]]:
@@ -45,13 +44,13 @@ def should_fallback_to_unstructured(pages: list[tuple[int, str]]) -> bool:
     Earlier this fell back on the plan's per-page heuristic (>30% empty
     pages or <100 chars/page avg). That mis-fired on short legitimate PDFs
     — a one-page receipt easily hits both thresholds — and broke prod
-    where unstructured isn't installed. Now we fall back only when the
-    document is essentially text-free across all pages.
+    where unstructured isn't installed. Now we fall back only when
+    pypdf found no text at all, or when most pages are empty.
     """
     if not pages:
         return True
     total_chars = sum(len(t.strip()) for _, t in pages)
-    if total_chars < MIN_TOTAL_CHARS_TO_TRUST_PYPDF:
+    if total_chars == 0:
         return True
     empty = sum(1 for _, t in pages if not t.strip())
     if empty / len(pages) > EMPTY_PAGE_RATIO and total_chars < MIN_CHARS_PER_PAGE * len(pages):
@@ -63,7 +62,7 @@ def parse_pdf_unstructured(path: Path) -> list[tuple[int, str]]:
     try:
         from unstructured.partition.pdf import partition_pdf
     except ImportError as e:
-        raise RuntimeError(
+        raise FallbackParserUnavailable(
             "This PDF needs the unstructured fallback parser, which is not "
             "installed in this image. Install with the [fallback-parser] "
             "extras to enable it."
@@ -85,7 +84,10 @@ def parse_document(path: Path) -> list[tuple[int, str]]:
         pages = parse_pdf(path)
         if should_fallback_to_unstructured(pages):
             log.info("falling back to unstructured parser for %s", path)
-            pages = parse_pdf_unstructured(path)
+            try:
+                pages = parse_pdf_unstructured(path)
+            except FallbackParserUnavailable:
+                log.warning("unstructured not installed; keeping pypdf text for %s", path)
         if all(not t.strip() for _, t in pages):
             raise NoTextLayerError("This PDF has no text layer. OCR support is on the roadmap.")
         return pages

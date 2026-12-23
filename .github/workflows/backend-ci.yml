@@ -63,4 +63,4 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         working-directory: backend
-        run: pytest tests/test_smoke.py -v
+        run: pytest -v
