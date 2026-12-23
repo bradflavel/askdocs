@@ -24,11 +24,12 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 
 ### First commit scope
 - Options: commit all planning docs + `.gitignore` together / commit only `.gitignore` / commit nothing yet.
-- Chosen: `.gitignore` only. User preference — planning docs stay local so they can iterate on them without polluting git history.
+- Chosen: `.gitignore` only. My call: I wanted the planning docs to stay local so I could iterate on them without polluting git history.
 
 ### Tracking planning docs
 - Options: track (standard) / gitignore entirely / leave untracked without ignoring.
 - Chosen: move to `docs/` and gitignore the folder. Docs are private working artefacts, not a published spec; gitignoring avoids noisy "untracked files" warnings on every `git status`.
+- Superseded (2026-04-28): the planning and design docs are now tracked. Only working notes and audit material stay private, under `docs/private/`.
 
 ### Branching model
 - Options: trunk-based (commit directly to `main`) / one phase branch per PLAN.md phase / one branch per commit.
@@ -292,7 +293,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 
 ### Hotfix branch vs direct to `main`
 - Options: create `phase-1-hotfix` branch / commit directly on `main`.
-- Chosen: direct to `main`. User preference for a ~5-line fix on a published branch.
+- Chosen: direct to `main`. My call: a ~5-line fix on a published branch didn't justify a separate branch.
 
 ---
 
@@ -929,16 +930,17 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Decisions log location
 - Options: tracked `DECISIONS.md` at repo root / untracked inside `docs/` / GitHub wiki.
 - Chosen: untracked inside `docs/`. Same rule as the planning docs — private working artefact, iterates freely without polluting git history or pushing opinions to the public repo.
+- Superseded (2026-04-28): this log is now tracked and published alongside the other design docs.
 
 ### Decisions log granularity
 - Options: only record close-call decisions where the winner wasn't obvious / include every decision with a viable alternative, even no-brainers.
-- Chosen: every decision with a viable alternative, per user direction. Even "obvious" choices (`pgvector/pgvector:pg16` vs building the extension myself) are worth recording because the rationale — not just the outcome — is what's useful six months later.
+- Chosen: every decision with a viable alternative. I asked for this deliberately: even "obvious" choices (`pgvector/pgvector:pg16` vs building the extension myself) are worth recording because the rationale — not just the outcome — is what's useful six months later.
 
 ---
 
 ## Phase 5 — Audit fixes (2026-04-27)
 
-GPT-5 Codex audited the deployed app and raised 32 findings. The full triage lives in the plan file; this section records the trade-offs for the fixes that shipped vs the ones we deliberately disregarded.
+GPT-5 Codex audited the deployed app and raised 32 findings. The full triage is in my private working notes (not published); this section records the trade-offs for the fixes that shipped vs the ones we deliberately disregarded.
 
 ### What got fixed and why
 - **Filename sanitisation** (`storage.safe_basename`) — real path traversal via raw `UploadFile.filename` was passing the suffix check. Cheap fix, high value, would have been embarrassing if discovered. Permissive whitelist (alphanumerics + dots + dashes + underscores + parens + spaces) so reasonable filenames stay intact for download.
