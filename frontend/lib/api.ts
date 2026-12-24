@@ -102,6 +102,12 @@ export async function listDocuments(): Promise<DocumentOut[]> {
   return res.json();
 }
 
+export async function deleteDocument(documentId: number): Promise<void> {
+  const res = await apiFetch(`/documents/${documentId}`, { method: "DELETE" });
+  await throwIfBad(res, "delete document");
+  _documentFileCache.delete(documentId);
+}
+
 export async function uploadDocument(
   file: File,
   onProgress?: (loaded: number, total: number) => void,

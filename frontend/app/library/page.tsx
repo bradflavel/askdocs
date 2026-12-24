@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AppHeader } from "@/components/app-header";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RecentConversations } from "@/components/recent-conversations";
 import { Skeleton } from "@/components/skeleton";
 import { useToast } from "@/components/toast";
@@ -13,6 +14,7 @@ import {
   type DocumentStatus,
   UnauthenticatedError,
   createConversation,
+  deleteDocument,
   listDocuments,
   uploadDocument,
 } from "@/lib/api";
@@ -25,6 +27,11 @@ export default function LibraryPage() {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [creatingChatId, setCreatingChatId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<DocumentOut | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  // Bumped after a delete to remount RecentConversations, since deleting a
+  // document also deletes its conversations.
+  const [conversationsKey, setConversationsKey] = useState(0);
   const noChangeCountRef = useRef(0);
   const prevTerminalIdsRef = useRef<Set<number>>(new Set());
 
@@ -118,6 +125,23 @@ export default function LibraryPage() {
     }
   }
 
+  async function confirmDelete() {
+    const doc = pendingDelete;
+    setPendingDelete(null);
+    if (!doc) return;
+    setDeletingId(doc.id);
+    try {
+      await deleteDocument(doc.id);
+      setDocs((prev) => prev.filter((d) => d.id !== doc.id));
+      setConversationsKey((k) => k + 1);
+    } catch (err) {
+      if (err instanceof UnauthenticatedError) return;
+      toast.error(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleFile(file: File) {
     setUploading(true);
     setProgress(0);
@@ -185,8 +209,8 @@ export default function LibraryPage() {
                 key={d.id}
                 className="flex items-center justify-between rounded border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900"
               >
-                <div>
-                  <div className="font-medium">{d.filename}</div>
+                <div className="min-w-0">
+                  <div className="break-words font-medium">{d.filename}</div>
                   <div className="text-xs text-neutral-500 dark:text-neutral-400">
                     {d.page_count ?? "?"} pages · uploaded{" "}
                     {new Date(d.uploaded_at).toLocaleString()}
@@ -197,7 +221,7 @@ export default function LibraryPage() {
                     </div>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="ml-3 flex shrink-0 items-center gap-3">
                   <StatusBadge status={d.status} />
                   {d.status === "ready" && (
                     <button
@@ -208,13 +232,32 @@ export default function LibraryPage() {
                       {creatingChatId === d.id ? "..." : "chat"}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setPendingDelete(d)}
+                    disabled={deletingId !== null}
+                    aria-label={`Delete ${d.filename}`}
+                    className="text-xs text-neutral-500 hover:text-red-600 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-red-400"
+                  >
+                    {deletingId === d.id ? "..." : "Delete"}
+                  </button>
                 </div>
               </li>
             ))}
           </ul>
         )}
 
-        {loaded && docs.length > 0 && <RecentConversations />}
+        {loaded && docs.length > 0 && <RecentConversations key={conversationsKey} />}
+
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          title="Delete this document?"
+          body={`This will permanently remove "${pendingDelete?.filename}" and all its conversations.`}
+          confirmLabel="Delete"
+          destructive
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setPendingDelete(null)}
+        />
       </main>
     </div>
   );
