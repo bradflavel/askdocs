@@ -4,14 +4,18 @@ Ask grounded questions about your PDFs. Streamed answers with inline citations l
 
 **Live demo:** [askdocs-sooty.vercel.app](https://askdocs-sooty.vercel.app)
 
+![AskDocs answering questions about the BERT paper, with the cited PDF page open in the source panel](frontend/public/screenshot.png)
+
+<!-- demo video: drag the MP4 here on GitHub -->
+
 ---
 
 ## What it does
 
 Upload a PDF or DOCX, then chat with it. Every answer:
 
-- **Stays grounded.** The model is constrained to the retrieved chunks. If the answer isn't in the document, it says so instead of guessing.
-- **Cites sources inline.** Every claim carries a `[chunk:N]` citation rendered as a clickable pill that opens the source passage in a side panel.
+- **Stays grounded.** The model is told to use only the retrieved chunks and a generated summary of the document, so it can answer broad questions as well as specific ones. If neither contains the answer, it says it doesn't know instead of guessing.
+- **Cites sources inline.** Specific claims carry a `[chunk:N]` citation rendered as a clickable pill that opens the source passage in a side panel. Claims that rest only on the summary aren't cited, because the summary isn't a passage you can open.
 - **Streams.** Tokens appear in real time over Server-Sent Events.
 
 The retrieval combines vector similarity (semantic) with BM25 (exact-term) using Reciprocal Rank Fusion, measured against an evaluation harness that scores recall@5, MRR, and answer faithfulness with numbers.
@@ -20,10 +24,12 @@ The retrieval combines vector similarity (semantic) with BM25 (exact-term) using
 
 ## Highlights
 
-- **Hybrid retrieval, measured.** Adding BM25 + RRF on top of vector search lifted MRR from 0.65 → 0.72 (+10.7%) on the [BERT-paper benchmark](eval/results/milestones/). The recall@5 ceiling was already 0.92. Full numbers and analysis in `eval/results/milestones/`.
+- **Hybrid retrieval, measured.** Adding BM25 + RRF on top of vector search lifted MRR from 0.65 → 0.72 (about +10%) on the [BERT-paper benchmark](eval/results/milestones/2026-04-24-baseline.md). Recall@5 was 0.92 in both modes, and faithfulness dipped from 0.84 to 0.80. That's 25 questions in a single run, so the faithfulness drop is one answer. Per-question results are in the linked file.
+- **Broad questions.** Retrieval only finds passages that match the question, so "What is this about?" used to get "I don't know". Each document now gets a short summary at ingestion, written from its first 12 chunks, and it goes into every prompt alongside the retrieved passages.
+- **Passages used.** Each answer has a collapsed list of the passages the model was given, with the vector rank, BM25 rank and fused RRF score of each. Clicking one opens it in the source panel.
 - **Validated citations.** Models occasionally hallucinate `[chunk:999]` IDs that don't exist; the server filters every citation against the actual retrieved set before persisting it, so clickable pills only ever link to real chunks.
 - **Single Postgres backing store.** `pgvector` for embeddings and `tsvector` (`GIN` index) for BM25, both in the same database. No separate vector store.
-- **AST-level citation pills.** A small remark plugin rewrites `[chunk:N]` tokens into custom MDAST nodes *before* react-markdown renders, so a citation-shaped string inside a code fence stays as code.
+- **AST-level citation pills.** A small remark plugin rewrites `[chunk:N]` tokens into MDAST link nodes *before* react-markdown renders, so a citation-shaped string inside a code fence stays as code.
 - **Repeatable eval harness.** `eval/run.py` ingests a fixture PDF, runs both vector-only and hybrid retrieval, scores with recall@5, MRR, and an LLM-as-judge faithfulness metric, and writes a markdown comparison table.
 
 ---
@@ -43,7 +49,7 @@ flowchart LR
     API <--> OAI
 ```
 
-Two services, one database. The backend handles auth, ingestion (parse → chunk → embed → insert), retrieval (vector + BM25 → RRF), and streaming generation. The frontend is a three-panel chat UI: conversations sidebar, transcript with streamed assistant bubbles, source panel for clicked citations.
+Two services, one database. The backend handles auth, ingestion (parse → chunk → embed → summarise → insert), retrieval (vector + BM25 → RRF), and streaming generation. The frontend is a three-panel chat UI: conversations sidebar, transcript with streamed assistant bubbles, source panel for clicked citations.
 
 ---
 
@@ -54,11 +60,11 @@ Two services, one database. The backend handles auth, ingestion (parse → chunk
 | Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind 3 |
 | Backend | FastAPI, async SQLAlchemy 2, Alembic |
 | Database | Postgres 16 with `pgvector` + `tsvector` |
-| Models | OpenAI `text-embedding-3-small` (retrieval), `gpt-4o-mini` (generation + LLM judge) |
-| Parsing | `pypdf` primary, `unstructured` fallback for messy/multi-column PDFs |
+| Models | OpenAI `text-embedding-3-small` (retrieval), `gpt-4o-mini` (answers, document summaries, LLM judge) |
+| Parsing | `pypdf` for PDFs, `python-docx` for DOCX. `unstructured` is a fallback for when `pypdf` finds no text, or more than 30% of pages are empty and there's little text overall. It isn't installed in the prod image |
 | Auth | JWT bearer tokens, bcrypt passwords |
 | Deploy | Vercel (frontend), Railway (backend + Postgres) |
-| CI | GitHub Actions: ruff + alembic + integration smoke; tsc + next build |
+| CI | GitHub Actions. Backend: ruff check + format, migrations against Postgres, full pytest suite. Frontend: tsc + next build |
 
 ---
 
@@ -93,11 +99,23 @@ Writes `eval/results/milestones/{date}-baseline.md` comparing vector vs hybrid r
 
 ### Run the test suite
 
+The `api` image doesn't include pytest, so run the tests from a virtualenv (Python 3.11+):
+
 ```bash
-docker compose exec api pytest
+cd backend
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest
 ```
 
-The integration smoke test self-skips when `OPENAI_API_KEY` is missing.
+The unit tests need neither a database nor an OpenAI key. The integration smoke test (`tests/test_smoke.py`) needs both, and skips when `OPENAI_API_KEY` isn't set in the environment. To include it (it makes real OpenAI calls):
+
+```bash
+docker compose up -d postgres
+alembic upgrade head
+OPENAI_API_KEY=sk-...your-key... pytest
+```
 
 ---
 
@@ -114,7 +132,7 @@ The integration smoke test self-skips when `OPENAI_API_KEY` is missing.
 
 1. Create a Railway project.
 2. Add a Postgres service. Railway's image already supports `CREATE EXTENSION vector;` which the initial migration runs on first startup.
-3. Add a service from the repo, pointed at `backend/Dockerfile`, with **build target `prod`**. The prod stage skips the `unstructured` install (saves ~400MB). Documents that need the fallback parser will fail with a clear error message.
+3. Add a service from the repo, pointed at `backend/Dockerfile`, with **build target `prod`**. The prod stage skips the `unstructured` install (saves ~400MB). Without it, the app keeps whatever text `pypdf` found, and a PDF with no text at all fails with a clear error message.
 4. Attach a persistent volume mounted at `/storage` so uploaded files survive redeploys. Without this, files are lost on every deploy.
 5. Set env vars on the API service:
    - `DATABASE_URL`: paste the connection string from the Postgres service (use the `postgresql+asyncpg://` form)
@@ -125,7 +143,7 @@ The integration smoke test self-skips when `OPENAI_API_KEY` is missing.
 
 ### CI
 
-Two workflows under `.github/workflows/`. The backend integration job needs an `OPENAI_API_KEY` repository secret to run the smoke test; without it the test self-skips and the workflow still passes (so fork PRs aren't blocked by missing secrets).
+Two workflows under `.github/workflows/`, one for changes in `backend/` and one for `frontend/`. The backend integration job needs an `OPENAI_API_KEY` repository secret to run the smoke test; without it the test self-skips and the workflow still passes (so fork PRs aren't blocked by missing secrets).
 
 ---
 
@@ -136,24 +154,25 @@ askdocs/
 ├── backend/                 FastAPI app
 │   ├── app/
 │   │   ├── auth/            register, login, JWT
-│   │   ├── documents/       upload, parse, chunk, ingest pipeline
+│   │   ├── documents/       upload, parse, chunk, summarise, ingest pipeline
 │   │   ├── retrieval/       embed, vector search, BM25, RRF fusion
 │   │   ├── chunks/          single-chunk fetch for the citation panel
 │   │   ├── conversations/   CRUD
 │   │   ├── chat/            SSE chat endpoint, prompt builder
 │   │   └── models.py        SQLAlchemy schema
 │   ├── alembic/             migrations
-│   ├── tests/               integration smoke test
+│   ├── tests/               unit tests (parsing, ingestion, summaries, chat) + integration smoke test
 │   └── Dockerfile           multi-stage (dev + prod targets)
 ├── frontend/                Next.js app
 │   ├── app/                 routes (App Router)
-│   ├── components/          CitationPill, SourcePanel, UploadZone, Toast, ...
+│   ├── components/          CitationPill, PassagesUsed, SourcePanel, UploadZone, ...
 │   └── lib/                 API client, SSE parser, citation remark plugin
 ├── eval/                    evaluation harness
 │   ├── run.py               vector vs hybrid comparison runner
 │   ├── dataset.yaml         25 BERT-paper question/gold-evidence pairs
 │   ├── fixtures/paper.pdf   committed fixture for reproducibility
 │   └── results/milestones/  committed eval runs
+├── docs/                    plan, decisions log, architecture, API and pipeline notes
 ├── docker-compose.yml       dev stack: postgres + api + web
 └── .github/workflows/       backend + frontend CI
 ```
@@ -167,7 +186,7 @@ askdocs/
 - **One Postgres, no Redis.** `pgvector` + `tsvector` handle both vector and keyword retrieval; FastAPI's `BackgroundTasks` handle ingestion. Queue/Redis decisions deferred until ingestion depth proves them necessary.
 - **LLM-as-judge for faithfulness.** Approximate but repeatable, scalable, and cheap (~$0.03 per full eval run). Real human-annotated benchmarks are the next upgrade if the metric ever needs to defend a release decision.
 - **Bearer JWT in localStorage.** Sidesteps CSRF and keeps CORS trivial; the trade-off is XSS exposure for the token. Moving to httpOnly cookies + CSRF protection is a later decision if the app needs hardening.
-- **Single multi-stage Dockerfile.** `dev` target installs the `[fallback-parser]` extras (`unstructured` + ~400MB of deps) for local convenience; `prod` target skips them and depends on `pypdf` for everything. The `unstructured` import is function-local with a clear error message if a PDF actually needs it in prod.
+- **Single multi-stage Dockerfile.** `dev` target installs the `[fallback-parser]` extras (`unstructured` + ~400MB of deps) for local convenience; `prod` target skips them and depends on `pypdf` for everything. The `unstructured` import is function-local, so if it's missing the app logs a warning and keeps the `pypdf` text.
 
 ---
 
@@ -193,7 +212,7 @@ These are deferred decisions, not oversights:
 - **Cross-document chat.** Each conversation is bound to exactly one document.
 - **Cross-encoder reranking.** Eval would need to show recall@5 dropping below ~0.8 to justify the latency.
 - **S3 / object storage.** Local-disk on a Railway persistent volume until disk usage exceeds the plan's volume.
-- **Real test coverage.** CI runs lint + migrations + a single end-to-end smoke test. Unit tests for the retrieval and chunking logic are next-up if changes start breaking things.
+- **Frontend and browser tests.** CI only typechecks and builds the frontend; there are no component or end-to-end browser tests. On the backend, the chunking and the vector and BM25 queries have no unit tests, so only the smoke test runs them.
 
 ---
 

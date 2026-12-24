@@ -4,6 +4,7 @@ import { PublicFooter } from "@/components/public-footer";
 import { PublicHeader } from "@/components/public-header";
 import { SignedInRedirect } from "@/components/signed-in-redirect";
 import { buttonClass } from "@/lib/button";
+import Image from "next/image";
 
 const STEPS = [
   {
@@ -43,11 +44,14 @@ export default function LandingPage() {
           </Link>
         </div>
 
-        {/* Placeholder: put the image in frontend/public and swap this div for
-            an <Image>. The box is 16:9, so a 16:9 image won't shift the page. */}
-        <div className="mt-10 flex aspect-video items-center justify-center rounded-lg border border-neutral-200 bg-neutral-100 text-sm text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400">
-          Screenshot coming soon
-        </div>
+        <Image
+          src="/screenshot.png"
+          alt="AskDocs answering a question, with the cited page open beside it"
+          width={1600}
+          height={900}
+          priority
+          className="mt-10 rounded-lg border border-neutral-200 dark:border-neutral-800"
+        />
 
         <h2 className="mt-12 text-xl font-semibold">How it works</h2>
         <ol className="mt-4 grid gap-6 sm:grid-cols-3">
