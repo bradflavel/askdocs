@@ -19,7 +19,7 @@ export function ThemeToggle() {
   useEffect(() => setMounted(true), []);
 
   if (!mounted) {
-    return <div className="h-6 w-6" aria-hidden />;
+    return <div className="h-8 w-8" aria-hidden />;
   }
 
   const isDark = resolvedTheme === "dark";
@@ -28,7 +28,7 @@ export function ThemeToggle() {
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      className="rounded p-1 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+      className="h-8 w-8 rounded text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
     >
       {isDark ? "☀" : "☾"}
     </button>

@@ -7,6 +7,7 @@ import { useCallback } from "react";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { clearToken } from "@/lib/api";
+import { buttonClass } from "@/lib/button";
 
 /**
  * Persistent top app bar shown on the authenticated pages (library + chat).
@@ -34,7 +35,7 @@ export function AppHeader() {
         <ThemeToggle />
         <button
           onClick={signOut}
-          className="text-sm text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+          className={buttonClass("secondary", "sm")}
         >
           Sign out
         </button>

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AppHeader } from "@/components/app-header";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { RecentConversations } from "@/components/recent-conversations";
 import { Skeleton } from "@/components/skeleton";
 import { useToast } from "@/components/toast";
@@ -20,6 +21,7 @@ import {
   listDocuments,
   uploadDocument,
 } from "@/lib/api";
+import { buttonClass } from "@/lib/button";
 import { downloadDocument, openDocument } from "@/lib/document-file";
 import { formatDate } from "@/lib/format";
 
@@ -221,7 +223,7 @@ export default function LibraryPage() {
             {Array.from({ length: 3 }).map((_, i) => (
               <li
                 key={i}
-                className="flex items-center justify-between rounded border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900"
+                className="flex items-center justify-between rounded-lg border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900"
               >
                 <div className="flex-1 space-y-2">
                   <Skeleton className="h-4 w-48" />
@@ -232,24 +234,16 @@ export default function LibraryPage() {
             ))}
           </ul>
         ) : docs.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-neutral-300 bg-white px-6 py-16 text-center dark:border-neutral-700 dark:bg-neutral-900">
-            <p className="text-base font-medium text-neutral-800 dark:text-neutral-100">
-              Welcome — upload your first document to get started.
-            </p>
-            <p className="mx-auto mt-2 max-w-md text-sm text-neutral-600 dark:text-neutral-400">
-              Drop a PDF or DOCX above. AskDocs will parse it, embed the
-              chunks, and let you chat with grounded, cited answers.
-            </p>
-            <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
-              ↑ the upload area is right above this card
-            </p>
-          </div>
+          <EmptyState title="Your library is empty">
+            Add a PDF or DOCX using the box above. When it&apos;s ready, you can
+            ask questions about it and check each answer against its source.
+          </EmptyState>
         ) : (
           <ul className="space-y-2">
             {docs.map((d) => (
               <li
                 key={d.id}
-                className="flex items-center justify-between gap-3 rounded border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900 max-sm:flex-col max-sm:items-start"
+                className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900 max-sm:flex-col max-sm:items-start"
               >
                 <div className="min-w-0 max-w-full">
                   <div className="break-words font-medium">{d.filename}</div>
@@ -263,13 +257,13 @@ export default function LibraryPage() {
                     </div>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
+                <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:gap-1.5">
                   <StatusBadge status={d.status} />
                   {d.status === "ready" && (
                     <button
                       onClick={() => onChat(d.id)}
                       disabled={creatingChatId === d.id}
-                      className="rounded bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
+                      className={buttonClass("primary", "sm")}
                     >
                       {creatingChatId === d.id ? "..." : "Chat"}
                     </button>
@@ -285,7 +279,7 @@ export default function LibraryPage() {
                           onClick={() => void onFile(d, action)}
                           disabled={fetchingFile !== null}
                           aria-label={`${FILE_ACTIONS[action]} ${d.filename}`}
-                          className="text-xs text-neutral-500 hover:text-neutral-900 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-neutral-100"
+                          className={buttonClass("secondary", "sm")}
                         >
                           {fetchingFile?.id === d.id &&
                           fetchingFile.action === action
@@ -298,7 +292,7 @@ export default function LibraryPage() {
                     onClick={() => onDelete(d)}
                     disabled={deletingId !== null}
                     aria-label={`Delete ${d.filename}`}
-                    className="text-xs text-neutral-500 hover:text-red-600 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-red-400"
+                    className={buttonClass("destructiveOutline", "sm")}
                   >
                     {deletingId === d.id ? "..." : "Delete"}
                   </button>
@@ -310,7 +304,7 @@ export default function LibraryPage() {
 
         {loaded && docs.length > 0 && (
           <RecentConversations
-            conversations={conversations ?? []}
+            conversations={conversations}
             loaded={conversationsLoaded}
             onDeleted={(id) =>
               setConversations((prev) => prev && prev.filter((c) => c.id !== id))

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Skeleton } from "@/components/skeleton";
 import { type ChunkContent, getChunk } from "@/lib/api";
+import { buttonClass } from "@/lib/button";
 
 // react-pdf needs browser APIs; load it client-only to avoid SSR errors.
 const PdfPagePreview = dynamic(
@@ -60,7 +61,7 @@ export function SourcePanel({ chunkId, onClose }: Props) {
         {chunkId !== null && (
           <button
             onClick={onClose}
-            className="text-xs text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 max-lg:rounded max-lg:border max-lg:border-neutral-300 max-lg:px-3 max-lg:py-1.5 max-lg:text-sm max-lg:dark:border-neutral-700"
+            className={buttonClass("secondary", "sm")}
           >
             Close
           </button>

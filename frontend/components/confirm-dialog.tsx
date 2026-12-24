@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { buttonClass } from "@/lib/button";
+
 type Props = {
   open: boolean;
   title: string;
@@ -57,7 +59,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            className={buttonClass("secondary")}
           >
             {cancelLabel}
           </button>
@@ -65,11 +67,7 @@ export function ConfirmDialog({
             type="button"
             autoFocus
             onClick={onConfirm}
-            className={`rounded px-3 py-1.5 text-sm text-white ${
-              destructive
-                ? "bg-red-600 hover:bg-red-700"
-                : "bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
-            }`}
+            className={buttonClass(destructive ? "destructive" : "primary")}
           >
             {confirmLabel}
           </button>

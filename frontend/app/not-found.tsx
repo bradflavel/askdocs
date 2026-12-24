@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { buttonClass } from "@/lib/button";
+
 export default function NotFound() {
   return (
     <main className="mx-auto mt-32 max-w-md px-4 text-center">
@@ -12,7 +14,7 @@ export default function NotFound() {
       </p>
       <Link
         href="/library"
-        className="mt-6 inline-block rounded bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+        className={`mt-6 ${buttonClass()}`}
       >
         Back to library
       </Link>

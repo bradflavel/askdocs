@@ -1,6 +1,6 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-const TOKEN_KEY = "askdocs_token";
+export const TOKEN_KEY = "askdocs_token";
 
 export function setToken(token: string): void {
   window.localStorage.setItem(TOKEN_KEY, token);
@@ -8,6 +8,11 @@ export function setToken(token: string): void {
 
 export function clearToken(): void {
   window.localStorage.removeItem(TOKEN_KEY);
+}
+
+/** Whether a token is saved. It may have expired; the API decides that. */
+export function isSignedIn(): boolean {
+  return window.localStorage.getItem(TOKEN_KEY) !== null;
 }
 
 function authHeader(): Record<string, string> {

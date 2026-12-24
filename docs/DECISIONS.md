@@ -229,6 +229,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### UI primitives
 - Options: shadcn/ui / Chakra / Mantine / MUI / plain Tailwind.
 - Chosen: plain Tailwind for Phase 1. shadcn/ui arrives in Phase 3/4 when the chat UI earns the component system.
+- Update: button styles had drifted between pages, so they now come from one `buttonClass()` helper. Still plain Tailwind, with no component library.
 
 ### Token storage on the client
 - Options: localStorage / sessionStorage / httpOnly cookie / in-memory only.
@@ -1008,14 +1009,17 @@ GPT-5 Codex audited the deployed app and raised 32 findings. The full triage liv
 ### Brand links to `/library`
 - Options: brand is unlinked text / brand links to `/` (which redirects to `/library`) / brand links directly to `/library`.
 - Chosen: direct link to `/library`. "Home" for a signed-in user is the library; redirect-via-`/` adds a needless hop. Slight redundancy with the chat sidebar's "new chat" button (which also navigates to `/library`) — acceptable because the sidebar button is more discoverable for that action.
+- Update: on the signed-out pages the brand links to `/`.
 
 ### Login page shape
 - Options: minimal form on a blank page (current Phase 1) / dedicated marketing-style landing page at `/` with a separate `/login` form / form-in-a-card with brand + tagline above on the `/login` route.
 - Chosen: form-in-a-card with brand + tagline. Rejects building a marketing page (scope creep, needs design assets, doesn't earn its place for a portfolio demo). The card pattern + tagline gives the login page a distinct identity without splitting the route tree.
+- Update: `/` is now a landing page for signed-out visitors, because arriving at a bare sign-in box didn't explain what the app does. It's one static page, and the form-in-a-card is unchanged. `/register` was added so that "Create an account" opens the right form.
 
 ### Login footer copy
 - Options: no footer / generic footer ("© AskDocs") / honest portfolio attribution with a GitHub link.
 - Chosen: portfolio attribution. Sets recruiter expectations correctly and gives a direct path to the source. Trivially deletable if the framing ever needs to change.
+- Update: the landing page shows the same footer.
 
 ### Recent conversations placement
 - Options: another panel in the chat-page sidebar / a section on the library page below the documents / a separate `/conversations` route.
@@ -1025,6 +1029,7 @@ GPT-5 Codex audited the deployed app and raised 32 findings. The full triage liv
 ### Recent conversations: hide when empty
 - Options: always render the section with a "Nothing here yet" stub / hide the whole section when the list is empty.
 - Chosen: hide. The library's existing zero-doc empty state already handles "nothing's happened yet"; a second "Recent conversations: nothing here" stub would just look like dead UI.
+- Update: now shows a short empty state when there are documents but no conversations, since that's when a hint about starting one helps. It's still hidden when the library is empty.
 
 ### Recent conversations: how many
 - Options: all conversations / top N by recency / paginated.
@@ -1033,6 +1038,7 @@ GPT-5 Codex audited the deployed app and raised 32 findings. The full triage liv
 ### Library zero-doc empty state rewrite
 - Options: keep the terse "No documents yet" copy / rewrite as a friendlier welcome hero pointing back at the upload zone.
 - Chosen: rewrite. First-run users land on this exact state; the friendlier copy reads like deliberate UI rather than an empty list. Ends with `↑ the upload area is right above this card` so the visual flow back to the upload zone is explicit.
+- Update: shortened, and the arrow line removed. The card also lost its dashed border, which made it look like a second upload area.
 
 ### Chat page header layout
 - Options: drop the AppHeader for /chat to preserve the full-height three-panel layout / wrap the three-panel `<main>` in a flex column with the header on top.

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/skeleton";
 import { useToast } from "@/components/toast";
 import {
@@ -11,12 +12,14 @@ import {
   UnauthenticatedError,
   deleteConversation,
 } from "@/lib/api";
+import { buttonClass } from "@/lib/button";
 import { formatDate } from "@/lib/format";
 
 const RECENT_LIMIT = 5;
 
 type Props = {
-  conversations: Conversation[];
+  // Null while loading, or if loading failed.
+  conversations: Conversation[] | null;
   loaded: boolean;
   onDeleted: (conversationId: number) => void;
 };
@@ -50,11 +53,11 @@ export function RecentConversations({ conversations, loaded, onDeleted }: Props)
     }
   }
 
-  if (loaded && conversations.length === 0) {
+  if (loaded && !conversations) {
     return null;
   }
 
-  const top = conversations.slice(0, RECENT_LIMIT);
+  const top = conversations?.slice(0, RECENT_LIMIT) ?? [];
 
   return (
     <section className="mt-10">
@@ -66,7 +69,7 @@ export function RecentConversations({ conversations, loaded, onDeleted }: Props)
           {Array.from({ length: 3 }).map((_, i) => (
             <li
               key={i}
-              className="flex items-center justify-between rounded border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900"
+              className="flex items-center justify-between rounded-lg border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900"
             >
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-64" />
@@ -75,12 +78,16 @@ export function RecentConversations({ conversations, loaded, onDeleted }: Props)
             </li>
           ))}
         </ul>
+      ) : top.length === 0 ? (
+        <EmptyState title="No conversations yet">
+          When a document is ready, click Chat to ask your first question.
+        </EmptyState>
       ) : (
         <ul className="space-y-2">
           {top.map((c) => (
             <li
               key={c.id}
-              className="flex items-center rounded border border-neutral-200 bg-white transition-colors hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
+              className="flex items-center rounded-lg border border-neutral-200 bg-white transition-colors hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
             >
               <button
                 onClick={() => router.push(`/chat/${c.id}`)}
@@ -106,7 +113,7 @@ export function RecentConversations({ conversations, loaded, onDeleted }: Props)
                 onClick={() => setPendingDelete(c)}
                 disabled={deletingId !== null}
                 aria-label={`Delete conversation ${c.title ?? `Conversation ${c.id}`}`}
-                className="shrink-0 py-3 pr-4 text-xs text-neutral-500 hover:text-red-600 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-red-400"
+                className={`mr-4 shrink-0 ${buttonClass("destructiveOutline", "sm")}`}
               >
                 {deletingId === c.id ? "..." : "Delete"}
               </button>

@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import { AppHeader } from "@/components/app-header";
 import { CitationPill } from "@/components/citation-pill";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
 import { RelativeTime } from "@/components/relative-time";
 import { Skeleton } from "@/components/skeleton";
 import { SourcePanel } from "@/components/source-panel";
@@ -21,6 +22,7 @@ import {
   renameConversation,
   sendChat,
 } from "@/lib/api";
+import { buttonClass } from "@/lib/button";
 import { remarkCitations } from "@/lib/citation-remark";
 import { formatDate, isSameDay } from "@/lib/format";
 import { streamSSE } from "@/lib/sse";
@@ -222,7 +224,7 @@ export default function ChatPage() {
           type="button"
           aria-expanded={conversationsOpen}
           onClick={() => setConversationsOpen((open) => !open)}
-          className="shrink-0 rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 lg:hidden dark:border-neutral-700 dark:text-neutral-200"
+          className={`shrink-0 lg:hidden ${buttonClass("secondary", "sm")}`}
         >
           {conversationsOpen ? "✕ Close" : "☰ Conversations"}
         </button>
@@ -249,7 +251,7 @@ export default function ChatPage() {
           </h2>
           <button
             onClick={() => router.push("/library")}
-            className="rounded bg-neutral-900 px-2 py-1 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900"
+            className={buttonClass("primary", "sm")}
           >
             New chat
           </button>
@@ -327,15 +329,17 @@ export default function ChatPage() {
             );
           })}
           {loaded && conversations.length === 0 && (
-            <li className="text-xs text-neutral-500 dark:text-neutral-400">
-              No conversations yet.
+            <li>
+              <EmptyState title="No conversations yet">
+                Click New chat, then pick a document from your library.
+              </EmptyState>
             </li>
           )}
         </ul>
       </aside>
 
       <section className="relative flex min-w-0 flex-1 flex-col">
-        <div ref={transcriptRef} className="flex-1 space-y-4 overflow-y-auto p-6">
+        <div ref={transcriptRef} className="flex-1 space-y-4 overflow-y-auto p-6 max-lg:p-4">
           {!loaded && (
             <>
               <div className="ml-auto max-w-2xl space-y-2 rounded-lg bg-neutral-200 px-4 py-3 dark:bg-neutral-800">
@@ -378,7 +382,7 @@ export default function ChatPage() {
             </div>
           )}
           {loaded && messages.length === 0 && !streaming && (
-            <div className="rounded-lg border border-dashed border-neutral-300 bg-white px-6 py-10 text-center dark:border-neutral-700 dark:bg-neutral-900">
+            <div className="rounded-lg border border-neutral-200 bg-white px-6 py-10 text-center dark:border-neutral-800 dark:bg-neutral-900">
               <p className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
                 Ready when you are
               </p>
@@ -429,13 +433,13 @@ export default function ChatPage() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               disabled={streaming}
-              className="flex-1 rounded border border-neutral-300 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+              className="h-10 min-w-0 flex-1 rounded border border-neutral-300 bg-white px-3 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500"
             />
             {streaming ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+                className={buttonClass("destructive")}
               >
                 Stop
               </button>
@@ -443,7 +447,7 @@ export default function ChatPage() {
               <button
                 type="submit"
                 disabled={!question.trim()}
-                className="rounded bg-neutral-900 px-4 py-2 text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
+                className={buttonClass()}
               >
                 Ask
               </button>
