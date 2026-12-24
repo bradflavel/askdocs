@@ -57,15 +57,24 @@ function notifyUnauthenticated(): void {
   }
 }
 
+/**
+ * Thrown on a 401 (missing, invalid or expired token). AuthBouncer already
+ * redirects to /login, so callers should skip their error toast for it.
+ */
+export class UnauthenticatedError extends Error {}
+
 async function throwIfBad(res: Response, label: string): Promise<void> {
   if (res.ok) return;
-  if (res.status === 401) notifyUnauthenticated();
   let detail = `${label} failed (${res.status})`;
   try {
     const body = await res.json();
     if (body?.detail) detail = `${label}: ${body.detail}`;
   } catch {
     // ignore
+  }
+  if (res.status === 401) {
+    notifyUnauthenticated();
+    throw new UnauthenticatedError(detail);
   }
   throw new Error(detail);
 }
@@ -119,13 +128,17 @@ export async function uploadDocument(
         }
         return;
       }
-      if (xhr.status === 401) notifyUnauthenticated();
       let detail = `upload failed (${xhr.status})`;
       try {
         const body = JSON.parse(xhr.responseText);
         if (body?.detail) detail = `upload: ${body.detail}`;
       } catch {
         // keep default
+      }
+      if (xhr.status === 401) {
+        notifyUnauthenticated();
+        reject(new UnauthenticatedError(detail));
+        return;
       }
       reject(new Error(detail));
     };

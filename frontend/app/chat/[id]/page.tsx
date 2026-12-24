@@ -13,6 +13,7 @@ import { useToast } from "@/components/toast";
 import {
   type Conversation,
   type Message,
+  UnauthenticatedError,
   deleteConversation,
   getMessages,
   listConversations,
@@ -56,6 +57,7 @@ export default function ChatPage() {
       await renameConversation(id, next);
       await loadData();
     } catch (err) {
+      if (err instanceof UnauthenticatedError) return;
       toast.error(err instanceof Error ? err.message : "Rename failed");
     }
   }
@@ -80,6 +82,7 @@ export default function ChatPage() {
         await loadData();
       }
     } catch (err) {
+      if (err instanceof UnauthenticatedError) return;
       toast.error(err instanceof Error ? err.message : "Delete failed");
     }
   }
@@ -95,6 +98,7 @@ export default function ChatPage() {
       setLoaded(true);
     } catch (err) {
       // 401s are handled centrally by AuthBouncer; surface anything else.
+      if (err instanceof UnauthenticatedError) return;
       toast.error(
         err instanceof Error ? err.message : "Failed to load conversation",
       );

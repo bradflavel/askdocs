@@ -11,6 +11,7 @@ import { UploadZone } from "@/components/upload-zone";
 import {
   type DocumentOut,
   type DocumentStatus,
+  UnauthenticatedError,
   createConversation,
   listDocuments,
   uploadDocument,
@@ -44,6 +45,7 @@ export default function LibraryPage() {
       setLoaded(true);
     } catch (err) {
       // 401s are handled centrally by AuthBouncer; surface anything else.
+      if (err instanceof UnauthenticatedError) return;
       toast.error(
         err instanceof Error ? err.message : "Failed to load documents",
       );
@@ -110,8 +112,9 @@ export default function LibraryPage() {
       const conv = await createConversation(documentId);
       router.push(`/chat/${conv.id}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to start chat");
       setCreatingChatId(null);
+      if (err instanceof UnauthenticatedError) return;
+      toast.error(err instanceof Error ? err.message : "Failed to start chat");
     }
   }
 
@@ -124,6 +127,7 @@ export default function LibraryPage() {
       });
       await refresh();
     } catch (err) {
+      if (err instanceof UnauthenticatedError) return;
       toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
