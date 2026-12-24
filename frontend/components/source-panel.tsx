@@ -48,7 +48,11 @@ export function SourcePanel({ chunkId, onClose }: Props) {
   }, [chunkId]);
 
   return (
-    <aside className="flex w-96 flex-col border-l border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+    <aside
+      className={`flex w-96 flex-col border-l border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:w-full max-lg:border-l-0 ${
+        chunkId === null ? "max-lg:hidden" : ""
+      }`}
+    >
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-neutral-600 dark:text-neutral-400">
           Source
@@ -56,9 +60,9 @@ export function SourcePanel({ chunkId, onClose }: Props) {
         {chunkId !== null && (
           <button
             onClick={onClose}
-            className="text-xs text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+            className="text-xs text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 max-lg:rounded max-lg:border max-lg:border-neutral-300 max-lg:px-3 max-lg:py-1.5 max-lg:text-sm max-lg:dark:border-neutral-700"
           >
-            close
+            Close
           </button>
         )}
       </div>
@@ -92,7 +96,9 @@ export function SourcePanel({ chunkId, onClose }: Props) {
               <PdfPagePreview
                 documentId={chunk.document_id}
                 pageNumber={chunk.page_start}
-                width={336}
+                // 336 fits the desktop panel; shrink on screens narrower than
+                // that plus the panel's padding and border.
+                width={Math.min(336, window.innerWidth - 34)}
               />
             )}
           <div className="whitespace-pre-wrap rounded border border-neutral-200 bg-neutral-50 p-2 text-sm leading-relaxed text-neutral-800 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-200">

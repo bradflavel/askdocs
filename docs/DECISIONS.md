@@ -13,7 +13,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 - **Backend stack:** FastAPI + async SQLAlchemy 2 + Alembic, Postgres 16 with `pgvector` and `tsvector`. JWT auth with `bcrypt` directly (passlib was the original choice, replaced because it's unmaintained). Multi-stage Dockerfile with `dev` and `prod` targets.
 - **Retrieval:** hybrid — vector (cosine via pgvector HNSW) + BM25 (`ts_rank` on `tsv` GIN index), fused with RRF (`k=60`). Top 20 from each retriever, top 8 fused IDs become the allowed citation set per turn.
 - **Generation:** `gpt-4o-mini` via `chat.completions.create(stream=True)` with `temperature=0.2`, `max_tokens=1024`, 60s timeout. SSE frames: `token`, `citation`, `done`, `error`. Citations validated server-side against the allowed set before persistence.
-- **Frontend stack:** Next.js 15 App Router + React 19 + Tailwind 3 + `@tailwindcss/typography` + `next-themes`. JWT in `localStorage`, bearer header. Hand-rolled SSE parser (~35 lines). Citation pills via `mdast-util-find-and-replace` MDAST-level rewrite. Inline PDF preview via `react-pdf` (worker from CDN). Source panel is `w-96` (384px). Dark mode supported with `dark:prose-invert`.
+- **Frontend stack:** Next.js 15 App Router + React 19 + Tailwind 3 + `@tailwindcss/typography` + `next-themes`. JWT in `localStorage`, bearer header. Hand-rolled SSE parser (~35 lines). Citation pills via `mdast-util-find-and-replace` MDAST-level rewrite. Inline PDF preview via `react-pdf` (worker bundled with the app). Source panel is `w-96` (384px). Dark mode supported with `dark:prose-invert`.
 - **Eval:** `eval/run.py` ingests a fixture PDF (BERT paper, 25 questions), runs vector and hybrid modes, scores recall@5 + MRR + LLM-as-judge faithfulness with `gpt-4o-mini`. Direct Python calls into backend modules — no HTTP.
 - **Deploy:** Vercel (frontend) + Railway (backend + Postgres). Multi-stage Dockerfile's `prod` target builds by default on Railway. `CORS_ORIGINS` is a JSON array env var. `JWT_SECRET` placeholder rejected at startup when `ENV != "dev"`.
 - **Hardening done in Phase 5:** filename sanitisation (`storage.safe_basename`), softened parse-fallback heuristic, JWT `sub` int-conversion guard, JWT secret startup check, conversation rename bumps `updated_at`, error messages categorised before reaching the client, chat call bounded with temperature/max_tokens/timeout, length-validated user inputs, eval re-ingestion handles non-ready rows, frontend caches PDF ArrayBuffers per document.
@@ -357,6 +357,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Citation validation
 - Options: accept whatever the model emits / filter against the retrieved set.
 - Chosen: filter. Models occasionally hallucinate chunk ids like `[chunk:999999]`; keeping them out of `cited_chunk_ids` avoids polluting the clickable-pill render in Phase 3.
+- Update: invalid tokens are now also stripped from the saved message text and dropped when rendering, instead of staying visible as plain text.
 
 ### Message persistence timing
 - Options: insert user message upfront, assistant after stream / insert both in one transaction after stream close.
@@ -857,6 +858,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Worker from CDN vs bundled
 - Options: copy `pdf.worker.min.mjs` to `public/` during build / load from `unpkg.com/pdfjs-dist@${version}`.
 - Chosen: CDN. Zero build config, version automatically matches the installed package. For a portfolio demo the trade-off (third-party request, one-time cache miss) is acceptable; production-real would self-host to remove the runtime dependency.
+- Update: now bundled, using `new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)`. Still zero build config and version-matched, and the preview no longer breaks when the CDN is down or blocked.
 
 ### Skip text/annotation layers
 - Options: render full pdf.js layers (text selection, link highlighting work) / skip them.

@@ -13,6 +13,7 @@ import { useToast } from "@/components/toast";
 import {
   type Conversation,
   type Message,
+  UnauthenticatedError,
   deleteConversation,
   getMessages,
   listConversations,
@@ -39,6 +40,8 @@ export default function ChatPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  // Only used below lg, where the conversation list is behind a toggle.
+  const [conversationsOpen, setConversationsOpen] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const [hasNewContent, setHasNewContent] = useState(false);
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -56,6 +59,7 @@ export default function ChatPage() {
       await renameConversation(id, next);
       await loadData();
     } catch (err) {
+      if (err instanceof UnauthenticatedError) return;
       toast.error(err instanceof Error ? err.message : "Rename failed");
     }
   }
@@ -80,6 +84,7 @@ export default function ChatPage() {
         await loadData();
       }
     } catch (err) {
+      if (err instanceof UnauthenticatedError) return;
       toast.error(err instanceof Error ? err.message : "Delete failed");
     }
   }
@@ -95,6 +100,7 @@ export default function ChatPage() {
       setLoaded(true);
     } catch (err) {
       // 401s are handled centrally by AuthBouncer; surface anything else.
+      if (err instanceof UnauthenticatedError) return;
       toast.error(
         err instanceof Error ? err.message : "Failed to load conversation",
       );
@@ -109,6 +115,7 @@ export default function ChatPage() {
     setStreamedAnswer("");
     setError(null);
     setSelectedChunkId(null);
+    setConversationsOpen(false);
     setLoaded(false);
     setAtBottom(true);
     setHasNewContent(false);
@@ -141,11 +148,15 @@ export default function ChatPage() {
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const q = question.trim();
     if (!q || streaming) return;
     setQuestion("");
+    void ask(q);
+  }
+
+  async function ask(q: string) {
     setError(null);
     setStreaming(true);
     setStreamedAnswer("");
@@ -198,10 +209,24 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-screen flex-col max-lg:h-dvh">
       <AppHeader />
-      <main className="flex flex-1 overflow-hidden">
-      <aside className="flex w-72 flex-col border-r border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="border-b border-neutral-200 bg-white px-4 py-2 lg:hidden dark:border-neutral-800 dark:bg-neutral-900">
+        <button
+          type="button"
+          aria-expanded={conversationsOpen}
+          onClick={() => setConversationsOpen((open) => !open)}
+          className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 dark:border-neutral-700 dark:text-neutral-200"
+        >
+          {conversationsOpen ? "✕ Close" : "☰ Conversations"}
+        </button>
+      </div>
+      <main className="flex flex-1 overflow-hidden max-lg:relative">
+      <aside
+        className={`flex w-72 flex-col border-r border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900 max-lg:absolute max-lg:inset-0 max-lg:z-20 max-lg:w-full max-lg:border-r-0 ${
+          conversationsOpen ? "" : "max-lg:hidden"
+        }`}
+      >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-neutral-600 dark:text-neutral-400">
             Conversations
@@ -210,7 +235,7 @@ export default function ChatPage() {
             onClick={() => router.push("/library")}
             className="rounded bg-neutral-900 px-2 py-1 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900"
           >
-            new chat
+            New chat
           </button>
         </div>
         <ul className="flex-1 space-y-1 overflow-y-auto">
@@ -242,7 +267,10 @@ export default function ChatPage() {
                 ) : (
                   <div className="flex items-center gap-1">
                     <button
-                      onClick={() => router.push(`/chat/${c.id}`)}
+                      onClick={() => {
+                        setConversationsOpen(false);
+                        router.push(`/chat/${c.id}`);
+                      }}
                       className={`flex-1 truncate rounded px-2 py-2 text-left text-sm ${
                         isActive
                           ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
@@ -251,7 +279,7 @@ export default function ChatPage() {
                     >
                       {c.title ?? `Conversation ${c.id}`}
                     </button>
-                    <div className="flex opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="flex opacity-0 transition-opacity group-hover:opacity-100 max-lg:opacity-100">
                       <button
                         type="button"
                         title="Rename"
@@ -285,7 +313,7 @@ export default function ChatPage() {
         </ul>
       </aside>
 
-      <section className="relative flex flex-1 flex-col">
+      <section className="relative flex min-w-0 flex-1 flex-col">
         <div ref={transcriptRef} className="flex-1 space-y-4 overflow-y-auto p-6">
           {!loaded && (
             <>
@@ -340,7 +368,7 @@ export default function ChatPage() {
                   <button
                     key={q}
                     type="button"
-                    onClick={() => setQuestion(q)}
+                    onClick={() => void ask(q)}
                     className="rounded-full border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-800"
                   >
                     {q}
@@ -361,7 +389,7 @@ export default function ChatPage() {
             }}
             className="absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-neutral-900 px-3 py-1.5 text-xs text-white shadow-lg hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
-            ↓ new content
+            ↓ New content
           </button>
         )}
         <form
@@ -383,7 +411,7 @@ export default function ChatPage() {
                 onClick={onStop}
                 className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700"
               >
-                stop
+                Stop
               </button>
             ) : (
               <button
@@ -391,7 +419,7 @@ export default function ChatPage() {
                 disabled={!question.trim()}
                 className="rounded bg-neutral-900 px-4 py-2 text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
               >
-                ask
+                Ask
               </button>
             )}
           </div>
@@ -420,7 +448,7 @@ export default function ChatPage() {
 function MessageBubble({
   role,
   content,
-  citedChunkIds = [],
+  citedChunkIds,
   onCitationClick,
 }: {
   role: "user" | "assistant";
@@ -428,7 +456,7 @@ function MessageBubble({
   citedChunkIds?: number[];
   onCitationClick?: (chunkId: number) => void;
 }) {
-  const allowed = new Set(citedChunkIds);
+  const allowed = citedChunkIds && new Set(citedChunkIds);
   return (
     <div
       className={`max-w-2xl rounded-lg px-4 py-3 ${
@@ -437,8 +465,8 @@ function MessageBubble({
           : "border border-neutral-200 bg-white text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
       }`}
     >
-      <div className="mb-1 text-[10px] uppercase tracking-wide opacity-60">
-        {role}
+      <div className="mb-1 text-xs opacity-60">
+        {role === "user" ? "You" : "AskDocs"}
       </div>
       {role === "assistant" ? (
         <div className="prose prose-sm max-w-none prose-p:my-2 prose-pre:my-2 prose-ul:my-2 prose-ol:my-2 prose-headings:mt-4 prose-headings:mb-2 dark:prose-invert">

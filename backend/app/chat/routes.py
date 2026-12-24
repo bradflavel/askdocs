@@ -16,7 +16,7 @@ from app.chat.prompt import ContextChunk, build_messages
 from app.config import get_settings
 from app.conversations.routes import load_owned_conversation
 from app.db import get_session, session_scope
-from app.models import Chunk, Conversation, Message
+from app.models import Chunk, Conversation, Document, Message
 from app.retrieval.bm25 import search_bm25
 from app.retrieval.embed import embed_all
 from app.retrieval.fuse import rrf
@@ -30,6 +30,7 @@ CITATION_RE = re.compile(r"\[chunk:(\d+)\]")
 TOP_K_PER_RETRIEVER = 20
 CONTEXT_CHUNKS = 8
 HISTORY_MESSAGES = 6
+MAX_AUTO_TITLE_LENGTH = 50
 # Bound the model call so we don't accidentally pay for runaway answers
 # or block on a hung upstream. Low temperature for grounded QA.
 CHAT_TEMPERATURE = 0.2
@@ -49,6 +50,22 @@ def _sse(event: str, data: dict) -> str:
 def _parse_citations(text: str, allowed: set[int]) -> list[int]:
     found = (int(m) for m in CITATION_RE.findall(text))
     return list(dict.fromkeys(i for i in found if i in allowed))
+
+
+def _strip_invalid_citations(text: str, allowed: set[int]) -> str:
+    """Drop [chunk:N] tokens, and the spaces before them, whose id isn't allowed."""
+    return re.sub(
+        r"[ \t]*" + CITATION_RE.pattern,
+        lambda m: m.group(0) if int(m.group(1)) in allowed else "",
+        text,
+    )
+
+
+def _title_from_question(question: str) -> str:
+    title = " ".join(question.split())
+    if len(title) <= MAX_AUTO_TITLE_LENGTH:
+        return title
+    return title[: MAX_AUTO_TITLE_LENGTH - 1].rstrip() + "…"
 
 
 @router.post("")
@@ -148,7 +165,7 @@ async def chat(
                 assistant_msg = Message(
                     conversation_id=body.conversation_id,
                     role="assistant",
-                    content=full_text,
+                    content=_strip_invalid_citations(full_text, set(cited)),
                     cited_chunk_ids=cited,
                 )
                 s.add(assistant_msg)
@@ -158,6 +175,22 @@ async def chat(
                     .where(Conversation.id == body.conversation_id)
                     .values(updated_at=func.now())
                 )
+                if not history_rows:
+                    # First question: name the conversation after it, unless the
+                    # user already renamed it from the default (the filename).
+                    default_title = (
+                        select(Document.filename)
+                        .where(Document.id == document_id)
+                        .scalar_subquery()
+                    )
+                    await s.execute(
+                        update(Conversation)
+                        .where(
+                            Conversation.id == body.conversation_id,
+                            Conversation.title == default_title,
+                        )
+                        .values(title=_title_from_question(question))
+                    )
                 assistant_id = assistant_msg.id
 
             yield _sse("citation", {"chunk_ids": cited})

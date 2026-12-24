@@ -92,7 +92,7 @@ Multipart upload. Field name: `file`. Server streams the body to disk while hash
 ```json
 {"document_id": 42, "title": "Questions about the paper"}
 ```
-`title` is optional; if omitted, the server generates one from the document filename.
+`title` is optional; if omitted, the server uses the document filename, then renames the conversation after its first question (trimmed to 50 characters) unless the user has already renamed it.
 
 **Response `201`**
 ```json

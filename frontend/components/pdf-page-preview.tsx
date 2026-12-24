@@ -9,9 +9,12 @@ import "react-pdf/dist/Page/TextLayer.css";
 import { Skeleton } from "@/components/skeleton";
 import { getDocumentFile } from "@/lib/api";
 
-// Worker is served from a CDN that mirrors the installed pdf.js version.
-// Avoids having to copy the worker file into /public during build.
-pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+// The bundler emits the worker as a static asset, so it's served by the app
+// itself and always matches the installed pdf.js version.
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  "pdfjs-dist/build/pdf.worker.min.mjs",
+  import.meta.url,
+).toString();
 
 type Props = {
   documentId: number;
