@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from app.documents import ingest
+from app.documents import ingest, summary
 
 
 @pytest.fixture
@@ -28,6 +28,7 @@ def pipeline(monkeypatch):
         embed=AsyncMock(side_effect=lambda texts: [[float(t)] for t in texts]),
         set_failed=AsyncMock(),
         parse=Mock(return_value=[(1, "text")]),
+        summary=AsyncMock(return_value="A summary."),
     )
     monkeypatch.setattr(ingest, "session_scope", fake_scope)
     monkeypatch.setattr(ingest, "parse_document", mocks.parse)
@@ -35,7 +36,13 @@ def pipeline(monkeypatch):
     monkeypatch.setattr(ingest, "_document_exists", mocks.exists)
     monkeypatch.setattr(ingest, "embed_all", mocks.embed)
     monkeypatch.setattr(ingest, "_set_failed", mocks.set_failed)
+    monkeypatch.setattr(ingest, "generate_summary", mocks.summary)
     return mocks
+
+
+def final_values(pipeline) -> dict:
+    """Column values set by the last UPDATE of the document."""
+    return pipeline.session.execute.await_args.args[0].compile().params
 
 
 async def test_all_batches_are_embedded_in_order(pipeline):
@@ -63,3 +70,31 @@ async def test_real_failure_is_still_recorded(pipeline):
     pipeline.parse.side_effect = RuntimeError("boom")
     await ingest.process_document(1, "doc.pdf")
     pipeline.set_failed.assert_awaited_once()
+
+
+async def test_summary_is_saved(pipeline):
+    await ingest.process_document(1, "doc.pdf")
+    assert final_values(pipeline)["status"] == "ready"
+    assert final_values(pipeline)["summary"] == "A summary."
+
+
+async def test_ingestion_succeeds_when_summary_fails(pipeline, monkeypatch):
+    client = Mock()
+    client.chat.completions.create = AsyncMock(side_effect=RuntimeError("OpenAI is down"))
+    monkeypatch.setattr(summary, "AsyncOpenAI", Mock(return_value=client))
+    monkeypatch.setattr(ingest, "generate_summary", summary.generate_summary)
+
+    await ingest.process_document(1, "doc.pdf")
+
+    client.chat.completions.create.assert_awaited_once()
+    assert len(pipeline.session.added) == 250
+    assert final_values(pipeline)["status"] == "ready"
+    assert final_values(pipeline)["summary"] is None
+    pipeline.set_failed.assert_not_awaited()
+
+
+async def test_deleted_after_embedding_skips_the_summary(pipeline):
+    pipeline.exists.side_effect = [True, True, True, False]
+    await ingest.process_document(1, "doc.pdf")
+    pipeline.summary.assert_not_awaited()
+    assert pipeline.session.added == []

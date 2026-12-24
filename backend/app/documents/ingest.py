@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from app.db import session_scope
 from app.documents.chunk import token_aware_split
 from app.documents.parse import NoTextLayerError, parse_document
+from app.documents.summary import generate_summary
 from app.models import Chunk, Document
 from app.retrieval.embed import embed_all
 
@@ -55,6 +56,12 @@ async def process_document(document_id: int, path: str) -> None:
             batch = pieces[i : i + EMBED_BATCH_SIZE]
             vectors.extend(await embed_all([p.content for p in batch]))
 
+        if not await _document_exists(document_id):
+            log.info("document deleted during ingestion: document_id=%s", document_id)
+            return
+        # None if it fails; the first question then tries again.
+        summary = await generate_summary([p.content for p in pieces])
+
         async with session_scope() as session:
             session.add_all(
                 Chunk(
@@ -72,7 +79,7 @@ async def process_document(document_id: int, path: str) -> None:
             await session.execute(
                 update(Document)
                 .where(Document.id == document_id)
-                .values(status="ready", page_count=page_count, error=None)
+                .values(status="ready", page_count=page_count, summary=summary, error=None)
             )
         log.info("ingested document_id=%s chunks=%d", document_id, len(pieces))
     except NoTextLayerError as e:

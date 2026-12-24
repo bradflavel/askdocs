@@ -33,6 +33,7 @@ CREATE TABLE documents (
   page_count  INT,
   status      TEXT NOT NULL CHECK (status IN ('pending','processing','ready','failed')),
   error       TEXT,
+  summary     TEXT,
   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (user_id, file_hash)
 );
@@ -72,6 +73,7 @@ CREATE TABLE messages (
   role            TEXT NOT NULL CHECK (role IN ('user','assistant')),
   content         TEXT NOT NULL,
   cited_chunk_ids BIGINT[] NOT NULL DEFAULT '{}',
+  retrieved_chunks JSONB,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_messages_conversation ON messages(conversation_id, created_at);
@@ -91,10 +93,15 @@ CREATE INDEX idx_messages_conversation ON messages(conversation_id, created_at);
 - `conversations.document_id` binds a conversation to exactly one document — and by transitivity, to whoever owns that document. User ownership is **derived** via `conversations → documents.user_id` rather than duplicated on the conversation row; this way the DB cannot admit a conversation whose document belongs to a different user. "My conversations" queries join through `documents`. The cascade on document deletion keeps `messages.cited_chunk_ids` from ever pointing at missing chunks.
 - `conversations.updated_at` is bumped on every new message; the chat-view conversation list sorts by it.
 - `messages.cited_chunk_ids BIGINT[]` is a **deliberate MVP simplification**. A proper `message_citations(message_id, chunk_id)` table would give cleaner integrity and easier analytics, but the array is fine until citations become queryable data.
+- `documents.summary` is null until a summary has been generated. See [PIPELINES.md](PIPELINES.md#document-summary).
+- `messages.retrieved_chunks` is a list of `{chunk_id, vector_rank, bm25_rank, rrf_score}`, best match first. Page numbers and text aren't copied in, because chunks never change and the messages API can look them up. Null on user messages and on older answers.
 - Keep the original text in `chunks.content` — citation rendering should never re-open the PDF.
 
 ---
 
 ## Migrations
 
-Managed via **Alembic**. Initial migration creates the above schema; each subsequent change lands as its own revision under `backend/alembic/versions/`. Run `alembic upgrade head` as part of `docker-compose up` and CI setup.
+Managed via **Alembic**. Initial migration creates the above schema; each subsequent change lands as its own revision under `backend/alembic/versions/`. Run `alembic upgrade head` as part of `docker-compose up` and CI setup. In production the API container runs it on every start, before the server.
+
+- `0001` — the initial schema
+- `0002` — `documents.summary` and `messages.retrieved_chunks`

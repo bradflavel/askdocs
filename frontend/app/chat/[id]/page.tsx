@@ -1,18 +1,22 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
 import { AppHeader } from "@/components/app-header";
 import { CitationPill } from "@/components/citation-pill";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { EmptyState } from "@/components/empty-state";
+import { PassagesUsed } from "@/components/passages-used";
+import { RelativeTime } from "@/components/relative-time";
 import { Skeleton } from "@/components/skeleton";
 import { SourcePanel } from "@/components/source-panel";
 import { useToast } from "@/components/toast";
 import {
   type Conversation,
   type Message,
+  type RetrievedChunk,
   UnauthenticatedError,
   deleteConversation,
   getMessages,
@@ -20,7 +24,9 @@ import {
   renameConversation,
   sendChat,
 } from "@/lib/api";
+import { buttonClass } from "@/lib/button";
 import { remarkCitations } from "@/lib/citation-remark";
+import { formatDate, isSameDay } from "@/lib/format";
 import { streamSSE } from "@/lib/sse";
 
 export default function ChatPage() {
@@ -166,6 +172,7 @@ export default function ChatPage() {
       role: "user",
       content: q,
       cited_chunk_ids: [],
+      retrieved_chunks: null,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimisticUser]);
@@ -208,18 +215,32 @@ export default function ChatPage() {
     abortControllerRef.current?.abort();
   }
 
+  const documentFilename = conversations.find(
+    (c) => c.id === conversationId,
+  )?.document_filename;
+
   return (
     <div className="flex h-screen flex-col max-lg:h-dvh">
       <AppHeader />
-      <div className="border-b border-neutral-200 bg-white px-4 py-2 lg:hidden dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="flex items-center gap-3 border-b border-neutral-200 bg-white px-4 py-2 dark:border-neutral-800 dark:bg-neutral-900">
         <button
           type="button"
           aria-expanded={conversationsOpen}
           onClick={() => setConversationsOpen((open) => !open)}
-          className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 dark:border-neutral-700 dark:text-neutral-200"
+          className={`shrink-0 lg:hidden ${buttonClass("secondary", "sm")}`}
         >
           {conversationsOpen ? "✕ Close" : "☰ Conversations"}
         </button>
+        {documentFilename ? (
+          <span
+            title={documentFilename}
+            className="truncate text-sm font-medium text-neutral-700 dark:text-neutral-200"
+          >
+            {documentFilename}
+          </span>
+        ) : (
+          !loaded && <Skeleton className="h-5 w-40" />
+        )}
       </div>
       <main className="flex flex-1 overflow-hidden max-lg:relative">
       <aside
@@ -233,7 +254,7 @@ export default function ChatPage() {
           </h2>
           <button
             onClick={() => router.push("/library")}
-            className="rounded bg-neutral-900 px-2 py-1 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900"
+            className={buttonClass("primary", "sm")}
           >
             New chat
           </button>
@@ -271,13 +292,18 @@ export default function ChatPage() {
                         setConversationsOpen(false);
                         router.push(`/chat/${c.id}`);
                       }}
-                      className={`flex-1 truncate rounded px-2 py-2 text-left text-sm ${
+                      className={`min-w-0 flex-1 rounded px-2 py-2 text-left text-sm ${
                         isActive
                           ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
                           : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
                       }`}
                     >
-                      {c.title ?? `Conversation ${c.id}`}
+                      <div className="truncate">
+                        {c.title ?? `Conversation ${c.id}`}
+                      </div>
+                      <div className="truncate text-xs opacity-60">
+                        {c.document_filename}
+                      </div>
                     </button>
                     <div className="flex opacity-0 transition-opacity group-hover:opacity-100 max-lg:opacity-100">
                       <button
@@ -306,15 +332,17 @@ export default function ChatPage() {
             );
           })}
           {loaded && conversations.length === 0 && (
-            <li className="text-xs text-neutral-500 dark:text-neutral-400">
-              No conversations yet.
+            <li>
+              <EmptyState title="No conversations yet">
+                Click New chat, then pick a document from your library.
+              </EmptyState>
             </li>
           )}
         </ul>
       </aside>
 
       <section className="relative flex min-w-0 flex-1 flex-col">
-        <div ref={transcriptRef} className="flex-1 space-y-4 overflow-y-auto p-6">
+        <div ref={transcriptRef} className="flex-1 space-y-4 overflow-y-auto p-6 max-lg:p-4">
           {!loaded && (
             <>
               <div className="ml-auto max-w-2xl space-y-2 rounded-lg bg-neutral-200 px-4 py-3 dark:bg-neutral-800">
@@ -331,13 +359,19 @@ export default function ChatPage() {
           )}
           {loaded &&
             messages.map((m, i) => (
-              <MessageBubble
-                key={`${m.id}-${i}`}
-                role={m.role}
-                content={m.content}
-                citedChunkIds={m.cited_chunk_ids}
-                onCitationClick={onCitationClick}
-              />
+              <Fragment key={`${m.id}-${i}`}>
+                {i > 0 && !isSameDay(messages[i - 1].created_at, m.created_at) && (
+                  <DateDivider iso={m.created_at} />
+                )}
+                <MessageBubble
+                  role={m.role}
+                  content={m.content}
+                  createdAt={m.created_at}
+                  citedChunkIds={m.cited_chunk_ids}
+                  passages={m.retrieved_chunks}
+                  onCitationClick={onCitationClick}
+                />
+              </Fragment>
             ))}
           {streaming && streamedAnswer && (
             <MessageBubble
@@ -352,7 +386,7 @@ export default function ChatPage() {
             </div>
           )}
           {loaded && messages.length === 0 && !streaming && (
-            <div className="rounded-lg border border-dashed border-neutral-300 bg-white px-6 py-10 text-center dark:border-neutral-700 dark:bg-neutral-900">
+            <div className="rounded-lg border border-neutral-200 bg-white px-6 py-10 text-center dark:border-neutral-800 dark:bg-neutral-900">
               <p className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
                 Ready when you are
               </p>
@@ -403,13 +437,13 @@ export default function ChatPage() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               disabled={streaming}
-              className="flex-1 rounded border border-neutral-300 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+              className="h-10 min-w-0 flex-1 rounded border border-neutral-300 bg-white px-3 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500"
             />
             {streaming ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+                className={buttonClass("destructive")}
               >
                 Stop
               </button>
@@ -417,7 +451,7 @@ export default function ChatPage() {
               <button
                 type="submit"
                 disabled={!question.trim()}
-                className="rounded bg-neutral-900 px-4 py-2 text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
+                className={buttonClass()}
               >
                 Ask
               </button>
@@ -445,15 +479,29 @@ export default function ChatPage() {
   );
 }
 
+function DateDivider({ iso }: { iso: string }) {
+  return (
+    <div className="flex items-center gap-3 text-xs text-neutral-500 dark:text-neutral-400">
+      <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+      {formatDate(iso)}
+      <div className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+    </div>
+  );
+}
+
 function MessageBubble({
   role,
   content,
+  createdAt,
   citedChunkIds,
+  passages,
   onCitationClick,
 }: {
   role: "user" | "assistant";
   content: string;
+  createdAt?: string;
   citedChunkIds?: number[];
+  passages?: RetrievedChunk[] | null;
   onCitationClick?: (chunkId: number) => void;
 }) {
   const allowed = citedChunkIds && new Set(citedChunkIds);
@@ -467,6 +515,12 @@ function MessageBubble({
     >
       <div className="mb-1 text-xs opacity-60">
         {role === "user" ? "You" : "AskDocs"}
+        {createdAt && (
+          <>
+            {" · "}
+            <RelativeTime iso={createdAt} />
+          </>
+        )}
       </div>
       {role === "assistant" ? (
         <div className="prose prose-sm max-w-none prose-p:my-2 prose-pre:my-2 prose-ul:my-2 prose-ol:my-2 prose-headings:mt-4 prose-headings:mb-2 dark:prose-invert">
@@ -491,6 +545,9 @@ function MessageBubble({
         </div>
       ) : (
         <div className="whitespace-pre-wrap">{content}</div>
+      )}
+      {passages && passages.length > 0 && onCitationClick && (
+        <PassagesUsed passages={passages} onSelect={onCitationClick} />
       )}
     </div>
   );

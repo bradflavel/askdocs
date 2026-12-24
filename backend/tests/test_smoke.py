@@ -76,6 +76,7 @@ async def test_register_upload_ask(tiny_pdf: Path) -> None:
             headers=headers,
         )
         assert conv_res.status_code == 201
+        assert conv_res.json()["document_filename"] == "tiny.pdf"
         conv_id = conv_res.json()["id"]
 
         async with client.stream(
@@ -102,3 +103,7 @@ async def test_register_upload_ask(tiny_pdf: Path) -> None:
         assert received_error is None, f"chat stream errored: {received_error}"
         assert received_token, "expected at least one token frame"
         assert received_done, "expected done frame"
+
+        messages_res = await client.get(f"/conversations/{conv_id}/messages", headers=headers)
+        assert messages_res.status_code == 200
+        assert messages_res.json()[-1]["retrieved_chunks"]

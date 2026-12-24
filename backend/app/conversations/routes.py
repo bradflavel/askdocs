@@ -10,11 +10,14 @@ from app.conversations.schemas import (
     CreateConversationRequest,
     MessageOut,
     RenameConversationRequest,
+    RetrievedChunkOut,
 )
 from app.db import get_session
-from app.models import Conversation, Document, Message
+from app.models import Chunk, Conversation, Document, Message
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+SNIPPET_LENGTH = 200
 
 
 async def load_owned_conversation(
@@ -32,6 +35,17 @@ async def load_owned_conversation(
     return conv
 
 
+def _conversation_out(conv: Conversation, document_filename: str) -> ConversationOut:
+    return ConversationOut(
+        id=conv.id,
+        document_id=conv.document_id,
+        document_filename=document_filename,
+        title=conv.title,
+        created_at=conv.created_at,
+        updated_at=conv.updated_at,
+    )
+
+
 @router.post("", response_model=ConversationOut, status_code=status.HTTP_201_CREATED)
 async def create_conversation(
     body: CreateConversationRequest,
@@ -46,7 +60,7 @@ async def create_conversation(
     session.add(conv)
     await session.commit()
     await session.refresh(conv)
-    return ConversationOut.model_validate(conv)
+    return _conversation_out(conv, doc.filename)
 
 
 @router.get("", response_model=list[ConversationOut])
@@ -55,12 +69,12 @@ async def list_conversations(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[ConversationOut]:
     result = await session.execute(
-        select(Conversation)
+        select(Conversation, Document.filename)
         .join(Document, Conversation.document_id == Document.id)
         .where(Document.user_id == user.id)
         .order_by(Conversation.updated_at.desc())
     )
-    return [ConversationOut.model_validate(c) for c in result.scalars()]
+    return [_conversation_out(conv, filename) for conv, filename in result]
 
 
 @router.get("/{conversation_id}/messages", response_model=list[MessageOut])
@@ -75,7 +89,44 @@ async def get_messages(
         .where(Message.conversation_id == conversation_id)
         .order_by(Message.created_at.asc(), Message.id.asc())
     )
-    return [MessageOut.model_validate(m) for m in result.scalars()]
+    messages = result.scalars().all()
+
+    # Only ranks and scores are stored with the message, so look up the pages
+    # and text of the chunks they refer to.
+    chunk_ids = {r["chunk_id"] for m in messages for r in m.retrieved_chunks or []}
+    chunks = {}
+    if chunk_ids:
+        rows = await session.execute(
+            select(
+                Chunk.id,
+                Chunk.page_start,
+                Chunk.page_end,
+                func.left(Chunk.content, SNIPPET_LENGTH).label("snippet"),
+            ).where(Chunk.id.in_(chunk_ids))
+        )
+        chunks = {row.id: row for row in rows}
+
+    return [
+        MessageOut(
+            id=m.id,
+            role=m.role,
+            content=m.content,
+            cited_chunk_ids=m.cited_chunk_ids,
+            retrieved_chunks=m.retrieved_chunks
+            and [
+                RetrievedChunkOut(
+                    **r,
+                    page_start=c.page_start,
+                    page_end=c.page_end,
+                    snippet=c.snippet,
+                )
+                for r in m.retrieved_chunks
+                if (c := chunks.get(r["chunk_id"]))
+            ],
+            created_at=m.created_at,
+        )
+        for m in messages
+    ]
 
 
 @router.patch("/{conversation_id}", response_model=ConversationOut)
@@ -93,7 +144,10 @@ async def rename_conversation(
     conv.updated_at = func.now()
     await session.commit()
     await session.refresh(conv)
-    return ConversationOut.model_validate(conv)
+    filename = await session.scalar(
+        select(Document.filename).where(Document.id == conv.document_id)
+    )
+    return _conversation_out(conv, filename)
 
 
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)

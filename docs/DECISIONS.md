@@ -229,6 +229,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### UI primitives
 - Options: shadcn/ui / Chakra / Mantine / MUI / plain Tailwind.
 - Chosen: plain Tailwind for Phase 1. shadcn/ui arrives in Phase 3/4 when the chat UI earns the component system.
+- Update: button styles had drifted between pages, so they now come from one `buttonClass()` helper. Still plain Tailwind, with no component library.
 
 ### Token storage on the client
 - Options: localStorage / sessionStorage / httpOnly cookie / in-memory only.
@@ -341,10 +342,12 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Chat model
 - Options: `gpt-4o-mini` / `gpt-4o` / `gpt-5` / a non-OpenAI provider.
 - Chosen: `gpt-4o-mini`, configurable via `chat_model` env var. Cheap, fast, grounded-QA performance is fine. Swappable without code changes.
+- Update: also writes the document summaries, from the first 12 chunks only (at most ~6,000 tokens). That bounds the cost per document, but a long document's summary reflects its opening rather than the whole.
 
 ### Prompt structure
 - Options: single monolithic user message / system + context + user / system-with-context + history + user.
 - Chosen: system-with-context + history + user. Treats retrieved passages as grounding rather than prior turns; history is real user/assistant messages which models handle better than prose-y "HISTORY:" blocks.
+- Update: the system message now also carries a short summary of the document, marked as an overview. Broad questions used to get "I don't know" because no single passage matched them. The overview can't be cited, since only `[chunk:ID]` citations can be checked against a source, so claims that rest on it alone appear without a citation.
 
 ### History window
 - Options: none / last N tokens / last 6 messages (plan) / entire conversation.
@@ -434,6 +437,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Top-k per retriever vs final context size
 - Options: ask each retriever for 8 directly / fetch 20 from each, fuse, take top 8.
 - Chosen: 20 each → fuse → top 8. RRF needs candidate breadth to find chunks that rank well in *both* lists. Truncating to 8 before fusing throws away signal.
+- Update: the 8 context chunks are now saved with each answer, along with their vector rank, BM25 rank and RRF score, so the chat can show why each passage was picked.
 
 ### Empty BM25 result handling
 - Options: error out / fall back to vector-only / pass single-list to RRF.
@@ -462,6 +466,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Faithfulness measurement
 - Options: skip it (recall@5 + MRR only) / heuristic checks (e.g., are all numeric claims in the chunks?) / LLM-as-judge.
 - Chosen: LLM-as-judge with `gpt-4o-mini`. Heuristics miss paraphrased claims; human annotation doesn't scale. LLM judge is approximate but repeatable, fast, and cheap (~$0.03 per full run, far below my earlier $1 estimate).
+- Update: the eval doesn't pass a document summary, so its prompt is unchanged and results stay comparable with earlier runs. It therefore doesn't measure answers that use the overview.
 
 ### Judge model
 - Options: same model as the answer generator (`gpt-4o-mini`) / a stronger model (`gpt-4o`) / a different family.
@@ -723,6 +728,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Migration timing in prod
 - Options: run `alembic upgrade head` in a pre-deploy hook / init container / as part of the API container's CMD before uvicorn.
 - Chosen: in CMD before uvicorn. Single-instance deployment for the demo; if we ever scale to multiple replicas the migration moves to its own one-shot job to avoid races, but that's a deferred decision.
+- Update: still true for `0002`. It only adds two nullable columns, so it runs instantly and the previous version keeps working while the new one starts.
 
 ---
 
@@ -854,6 +860,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Pre-fetch as ArrayBuffer vs `httpHeaders` prop
 - Options: `<Document file={{url, httpHeaders: {Authorization: ...}}}>` / pre-fetch via authed `apiFetch` and pass the ArrayBuffer.
 - Chosen: pre-fetch. react-pdf's httpHeaders prop has flaky behaviour across pdf.js worker versions. Pre-fetching is one extra round-trip but works reliably; for ~800KB PDFs the user-visible delay is invisible against the pdf.js render time anyway.
+- Update: the library's Open and Download buttons fetch the file the same way, then use a blob URL. They skip the preview's in-memory cache so that large files aren't kept around. The URL is revoked after a minute, so reloading an opened tab later than that won't work; click Open again instead.
 
 ### Worker from CDN vs bundled
 - Options: copy `pdf.worker.min.mjs` to `public/` during build / load from `unpkg.com/pdfjs-dist@${version}`.
@@ -867,6 +874,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### `document_filename` on the chunk response vs separate document fetch
 - Options: hit `GET /documents/{id}` after `GET /chunks/{id}` to learn the filename / embed `document_filename` in the chunk response.
 - Chosen: embed. One DB join, one round-trip; the alternative was two round-trips for the same data. The chunk endpoint is already joining through documents for ownership anyway.
+- Update: conversation responses now carry `document_filename` too, for the same reason. Chats are titled from the first question, so the title no longer says which document they're about.
 
 ### DOCX preview behaviour
 - Options: render DOCX inline somehow (mammoth.js → HTML, or open in Office viewer) / fall back to text-only.
@@ -1006,22 +1014,27 @@ GPT-5 Codex audited the deployed app and raised 32 findings. The full triage liv
 ### Brand links to `/library`
 - Options: brand is unlinked text / brand links to `/` (which redirects to `/library`) / brand links directly to `/library`.
 - Chosen: direct link to `/library`. "Home" for a signed-in user is the library; redirect-via-`/` adds a needless hop. Slight redundancy with the chat sidebar's "new chat" button (which also navigates to `/library`) — acceptable because the sidebar button is more discoverable for that action.
+- Update: on the signed-out pages the brand links to `/`.
 
 ### Login page shape
 - Options: minimal form on a blank page (current Phase 1) / dedicated marketing-style landing page at `/` with a separate `/login` form / form-in-a-card with brand + tagline above on the `/login` route.
 - Chosen: form-in-a-card with brand + tagline. Rejects building a marketing page (scope creep, needs design assets, doesn't earn its place for a portfolio demo). The card pattern + tagline gives the login page a distinct identity without splitting the route tree.
+- Update: `/` is now a landing page for signed-out visitors, because arriving at a bare sign-in box didn't explain what the app does. It's one static page, and the form-in-a-card is unchanged. `/register` was added so that "Create an account" opens the right form.
 
 ### Login footer copy
 - Options: no footer / generic footer ("© AskDocs") / honest portfolio attribution with a GitHub link.
 - Chosen: portfolio attribution. Sets recruiter expectations correctly and gives a direct path to the source. Trivially deletable if the framing ever needs to change.
+- Update: the landing page shows the same footer.
 
 ### Recent conversations placement
 - Options: another panel in the chat-page sidebar / a section on the library page below the documents / a separate `/conversations` route.
 - Chosen: below the documents on the library page. Library is where a signed-in user lands; the empty space below the document list is exactly where their attention is already. A separate route would split the surface area and add navigation complexity for marginal benefit.
+- Update: each item now has its own delete button, and the library page loads the list so the delete-document dialog can count the conversations that will go with it.
 
 ### Recent conversations: hide when empty
 - Options: always render the section with a "Nothing here yet" stub / hide the whole section when the list is empty.
 - Chosen: hide. The library's existing zero-doc empty state already handles "nothing's happened yet"; a second "Recent conversations: nothing here" stub would just look like dead UI.
+- Update: now shows a short empty state when there are documents but no conversations, since that's when a hint about starting one helps. It's still hidden when the library is empty.
 
 ### Recent conversations: how many
 - Options: all conversations / top N by recency / paginated.
@@ -1030,10 +1043,12 @@ GPT-5 Codex audited the deployed app and raised 32 findings. The full triage liv
 ### Library zero-doc empty state rewrite
 - Options: keep the terse "No documents yet" copy / rewrite as a friendlier welcome hero pointing back at the upload zone.
 - Chosen: rewrite. First-run users land on this exact state; the friendlier copy reads like deliberate UI rather than an empty list. Ends with `↑ the upload area is right above this card` so the visual flow back to the upload zone is explicit.
+- Update: shortened, and the arrow line removed. The card also lost its dashed border, which made it look like a second upload area.
 
 ### Chat page header layout
 - Options: drop the AppHeader for /chat to preserve the full-height three-panel layout / wrap the three-panel `<main>` in a flex column with the header on top.
 - Chosen: flex column with header on top. Loses ~56px of vertical space but keeps the persistent app identity across every signed-in screen. The transcript scroll area was already the dominant chunk of the viewport; trimming a header's worth doesn't meaningfully change reading comfort.
+- Update: a thin bar under the header now shows the document's filename. Below 1024px it shares the row with the Conversations button.
 
 ### Mobile collapse on the new header
 - Options: build a hamburger/drawer pattern for narrow viewports / accept fixed-height header that may overflow on phones.

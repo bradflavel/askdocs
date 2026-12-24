@@ -97,7 +97,9 @@ askdocs/
 │   ├── tailwind.config.ts
 │   ├── app/
 │   │   ├── layout.tsx
+│   │   ├── page.tsx               ← landing page
 │   │   ├── login/page.tsx
+│   │   ├── register/page.tsx
 │   │   ├── library/page.tsx
 │   │   ├── chat/[id]/page.tsx
 │   │   └── api/                   ← minimal proxy routes if needed

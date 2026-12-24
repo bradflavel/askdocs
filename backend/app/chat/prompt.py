@@ -9,6 +9,17 @@ SYSTEM_INSTRUCTION = (
     "Do not invent facts, page numbers, or citations."
 )
 
+# Added only when the document has a summary.
+OVERVIEW_INSTRUCTION = (
+    "The CONTEXT starts with a DOCUMENT OVERVIEW, which is a generated summary "
+    "of the start of the document. Use it to answer broad questions, such as "
+    "what the document is about, its purpose or its main findings. For specific "
+    "facts, rely on the chunks. The overview has no chunk id, so never cite it: "
+    "leave a claim that rests only on the overview uncited, and add [chunk:ID] "
+    "only where that chunk supports the claim. Say you don't know only if "
+    "neither the overview nor the chunks answer the question."
+)
+
 
 @dataclass
 class ContextChunk:
@@ -31,6 +42,7 @@ def build_messages(
     chunks: list[ContextChunk],
     history: list[dict],
     question: str,
+    summary: str | None = None,
 ) -> list[dict]:
     """Build the OpenAI chat.completions messages list.
 
@@ -38,11 +50,15 @@ def build_messages(
     model treats retrieved passages as grounding, not prior turns. History is
     passed as real user/assistant turns; the new question is the final user turn.
     """
+    instruction = SYSTEM_INSTRUCTION
     context_block = format_context(chunks)
+    if summary:
+        instruction = f"{instruction}\n{OVERVIEW_INSTRUCTION}"
+        context_block = f"DOCUMENT OVERVIEW:\n{summary}\n\n{context_block}"
     return [
         {
             "role": "system",
-            "content": f"{SYSTEM_INSTRUCTION}\n\nCONTEXT:\n{context_block}",
+            "content": f"{instruction}\n\nCONTEXT:\n{context_block}",
         },
         *history,
         {"role": "user", "content": question},

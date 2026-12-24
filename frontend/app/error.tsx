@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import { buttonClass } from "@/lib/button";
+
 export default function Error({
   error,
   reset,
@@ -31,7 +33,7 @@ export default function Error({
       )}
       <button
         onClick={reset}
-        className="mt-6 rounded bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+        className={`mt-6 ${buttonClass()}`}
       >
         Try again
       </button>

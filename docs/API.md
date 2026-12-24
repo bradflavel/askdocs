@@ -30,7 +30,7 @@ Browser integration details (CORS allow-list, credentials policy, streaming head
 | POST | `/documents` | Upload file (multipart), start ingestion | ✓ |
 | GET | `/documents` | List user's documents | ✓ |
 | GET | `/documents/{id}` | Document metadata + status | ✓ |
-| GET | `/documents/{id}/file` | Stream the original document binary (used by the inline PDF preview) | ✓ |
+| GET | `/documents/{id}/file` | Stream the original document binary (used by the inline PDF preview and the library's Open and Download buttons) | ✓ |
 | DELETE | `/documents/{id}` | Delete document — cascades to chunks, conversations, messages | ✓ |
 | GET | `/chunks/{chunk_id}` | Fetch single chunk for citation panel (ownership verified via join through `documents`) | ✓ |
 | POST | `/conversations` | Create conversation bound to a specific document | ✓ |
@@ -99,11 +99,14 @@ Multipart upload. Field name: `file`. Server streams the body to disk while hash
 {
   "id": 7,
   "document_id": 42,
+  "document_filename": "paper.pdf",
   "title": "Questions about the paper",
   "created_at": "2026-04-22T10:10:00Z",
   "updated_at": "2026-04-22T10:10:00Z"
 }
 ```
+`GET /conversations` returns a list of these, and `PATCH /conversations/{id}` returns the renamed one. `document_filename` lets the frontend show which document a chat is about, since the title usually comes from the first question.
+
 **Errors:** `404` document not found or not owned by caller.
 
 ### `POST /chat`
@@ -123,16 +126,26 @@ The server derives `document_id` from the conversation — the client never pass
     "id": 101, "role": "user",
     "content": "What dataset is used?",
     "cited_chunk_ids": [],
+    "retrieved_chunks": null,
     "created_at": "2026-04-22T10:11:00Z"
   },
   {
     "id": 102, "role": "assistant",
     "content": "SQuAD 2.0 [chunk:123].",
     "cited_chunk_ids": [123],
+    "retrieved_chunks": [
+      {
+        "chunk_id": 123,
+        "vector_rank": 1, "bm25_rank": 3, "rrf_score": 0.0323,
+        "page_start": 4, "page_end": 4,
+        "snippet": "We evaluate on SQuAD 2.0 and report the following..."
+      }
+    ],
     "created_at": "2026-04-22T10:11:02Z"
   }
 ]
 ```
+`retrieved_chunks` lists the passages given to the model for that answer (up to 8), best match first. Ranks start at 1, and a rank is `null` if that search didn't return the chunk. `snippet` is the first 200 characters. The field is `null` on user messages, and on answers saved before it was added.
 
 ### `GET /chunks/{chunk_id}`
 
@@ -156,7 +169,7 @@ The `document_filename` field lets the frontend decide whether to render an inli
 
 ### `GET /documents/{document_id}/file`
 
-Streams the original document binary so the inline PDF preview can render the cited page. Ownership is verified server-side. PDFs come back as `application/pdf`; DOCX as `application/octet-stream` (the frontend skips preview rendering and shows the chunk-content card only).
+Streams the original document binary so the inline PDF preview can render the cited page, and so the library can open or download the file. Ownership is verified server-side. PDFs come back as `application/pdf`; DOCX as `application/octet-stream` (the frontend skips preview rendering and shows the chunk-content card only).
 
 **Response `200`** — `Content-Disposition: attachment; filename="..."` plus the raw bytes.
 
