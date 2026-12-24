@@ -18,8 +18,9 @@ Triggered when the client uploads a file. Runs as a FastAPI `BackgroundTask` at 
 4. Parse — `pypdf` for text-layer PDFs, `python-docx` for DOCX, `unstructured` as fallback when `pypdf` output is degraded (trigger below).
 5. Chunk — **token-aware** recursive splitter targeting **~500 tokens per chunk, ~50 token overlap**, preserving `page_start`, `page_end`, `char_start`, `char_end`.
 6. Embed — batch chunks to `text-embedding-3-small` in groups of ~100; OpenAI's endpoint accepts arrays. Before each batch, check the document still exists and stop if the user has deleted it.
-7. Bulk insert `chunks` rows with `embedding` populated; the `tsv` column is computed automatically.
-8. Update `documents.status = 'ready'` (or `'failed'` with an error message).
+7. Summarise — send the first 12 chunks (at most ~6,000 tokens, to bound cost) to the chat model for a 5–8 sentence summary of the topic, purpose and main findings. If this fails, ingestion carries on without a summary.
+8. Bulk insert `chunks` rows with `embedding` populated; the `tsv` column is computed automatically.
+9. Update `documents.status = 'ready'` and save the summary (or set `'failed'` with an error message).
 
 Chunking parameters are a tuning knob — the evaluation harness (see [EVAL.md](EVAL.md)) is how you pick the right numbers. Start with 500/50.
 
@@ -136,6 +137,12 @@ Adds ~100–300ms of latency for a small model. Justify with numbers from [EVAL.
 
 ## Generation
 
+### Document summary
+
+Retrieval only finds passages that match the question, so broad questions ("What is the main purpose of this document?") often had nothing to work from. The document's summary goes into every prompt to cover them.
+
+If a document has no summary, because it was uploaded before summaries existed or because generating one failed, the next question generates and saves it first (`ensure_summary` in `backend/app/documents/summary.py`). That question takes a few seconds longer. If it fails, the question is answered without a summary, and the next one tries again.
+
 Build the prompt as a fixed template. Stream completions back to the client over Server-Sent Events.
 
 ### Prompt template
@@ -148,8 +155,18 @@ information in the CONTEXT below. Cite sources inline using the format
 context does not contain the answer, reply exactly:
 "I don't know based on the provided documents."
 Do not invent facts, page numbers, or citations.
+The CONTEXT starts with a DOCUMENT OVERVIEW, which is a generated summary of the
+start of the document. Use it to answer broad questions, such as what the
+document is about, its purpose or its main findings. For specific facts, rely on
+the chunks. The overview has no chunk id, so never cite it: leave a claim that
+rests only on the overview uncited, and add [chunk:ID] only where that chunk
+supports the claim. Say you don't know only if neither the overview nor the
+chunks answer the question.
 
 CONTEXT:
+DOCUMENT OVERVIEW:
+<document summary here>
+
 [chunk:123] (pages 4-4)
 <chunk 123 content here>
 
@@ -167,6 +184,8 @@ USER QUESTION:
 <current question>
 ```
 
+The overview and the instructions about it are left out when there's no summary.
+
 ### Streaming
 
 Use `StreamingResponse` from FastAPI with `media_type="text/event-stream"`. The exact event shape (event names, end-of-stream marker, error frame) is defined in [API.md](API.md#chat-stream-protocol). Frontend consumption is in [FRONTEND.md](FRONTEND.md#streaming-consumption).
@@ -179,6 +198,7 @@ On stream close — keep it simple, no mid-stream parsing:
 2. **Filter extracted IDs against the allowed citation set** — the chunk IDs retrieved for this turn. Drop anything outside that set; the model occasionally hallucinates IDs like `[chunk:999999]`.
 3. Dedupe the survivors. Persist as `messages.cited_chunk_ids`.
 4. Strip the invalid `[chunk:N]` tokens from the message text before persisting `messages.content`.
+5. Save the retrieved chunks with their vector rank, BM25 rank and RRF score as `messages.retrieved_chunks`, for the "Passages used" list in the chat.
 
 The frontend renders each surviving `[chunk:N]` as a clickable pill via a remark plugin that rewrites the MDAST (see [FRONTEND.md](FRONTEND.md#components)). The plugin also drops any token that isn't in `cited_chunk_ids`, which covers messages saved before step 4 existed. While an answer is still streaming, every token shows as plain text because the validated list hasn't arrived yet.
 

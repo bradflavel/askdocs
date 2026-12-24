@@ -10,11 +10,14 @@ from app.conversations.schemas import (
     CreateConversationRequest,
     MessageOut,
     RenameConversationRequest,
+    RetrievedChunkOut,
 )
 from app.db import get_session
-from app.models import Conversation, Document, Message
+from app.models import Chunk, Conversation, Document, Message
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+SNIPPET_LENGTH = 200
 
 
 async def load_owned_conversation(
@@ -86,7 +89,44 @@ async def get_messages(
         .where(Message.conversation_id == conversation_id)
         .order_by(Message.created_at.asc(), Message.id.asc())
     )
-    return [MessageOut.model_validate(m) for m in result.scalars()]
+    messages = result.scalars().all()
+
+    # Only ranks and scores are stored with the message, so look up the pages
+    # and text of the chunks they refer to.
+    chunk_ids = {r["chunk_id"] for m in messages for r in m.retrieved_chunks or []}
+    chunks = {}
+    if chunk_ids:
+        rows = await session.execute(
+            select(
+                Chunk.id,
+                Chunk.page_start,
+                Chunk.page_end,
+                func.left(Chunk.content, SNIPPET_LENGTH).label("snippet"),
+            ).where(Chunk.id.in_(chunk_ids))
+        )
+        chunks = {row.id: row for row in rows}
+
+    return [
+        MessageOut(
+            id=m.id,
+            role=m.role,
+            content=m.content,
+            cited_chunk_ids=m.cited_chunk_ids,
+            retrieved_chunks=m.retrieved_chunks
+            and [
+                RetrievedChunkOut(
+                    **r,
+                    page_start=c.page_start,
+                    page_end=c.page_end,
+                    snippet=c.snippet,
+                )
+                for r in m.retrieved_chunks
+                if (c := chunks.get(r["chunk_id"]))
+            ],
+            created_at=m.created_at,
+        )
+        for m in messages
+    ]
 
 
 @router.patch("/{conversation_id}", response_model=ConversationOut)

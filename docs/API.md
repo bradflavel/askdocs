@@ -126,16 +126,26 @@ The server derives `document_id` from the conversation — the client never pass
     "id": 101, "role": "user",
     "content": "What dataset is used?",
     "cited_chunk_ids": [],
+    "retrieved_chunks": null,
     "created_at": "2026-04-22T10:11:00Z"
   },
   {
     "id": 102, "role": "assistant",
     "content": "SQuAD 2.0 [chunk:123].",
     "cited_chunk_ids": [123],
+    "retrieved_chunks": [
+      {
+        "chunk_id": 123,
+        "vector_rank": 1, "bm25_rank": 3, "rrf_score": 0.0323,
+        "page_start": 4, "page_end": 4,
+        "snippet": "We evaluate on SQuAD 2.0 and report the following..."
+      }
+    ],
     "created_at": "2026-04-22T10:11:02Z"
   }
 ]
 ```
+`retrieved_chunks` lists the passages given to the model for that answer (up to 8), best match first. Ranks start at 1, and a rank is `null` if that search didn't return the chunk. `snippet` is the first 200 characters. The field is `null` on user messages, and on answers saved before it was added.
 
 ### `GET /chunks/{chunk_id}`
 

@@ -16,6 +16,7 @@ from app.chat.prompt import ContextChunk, build_messages
 from app.config import get_settings
 from app.conversations.routes import load_owned_conversation
 from app.db import get_session, session_scope
+from app.documents.summary import ensure_summary
 from app.models import Chunk, Conversation, Document, Message
 from app.retrieval.bm25 import search_bm25
 from app.retrieval.embed import embed_all
@@ -61,6 +62,25 @@ def _strip_invalid_citations(text: str, allowed: set[int]) -> str:
     )
 
 
+def _retrieval_metadata(
+    context: list[tuple[int, float]], vec_ids: list[int], bm25_ids: list[int]
+) -> list[dict]:
+    """How each context chunk was found. Ranks start at 1; None means not found."""
+
+    def rank(ids: list[int], chunk_id: int) -> int | None:
+        return ids.index(chunk_id) + 1 if chunk_id in ids else None
+
+    return [
+        {
+            "chunk_id": cid,
+            "vector_rank": rank(vec_ids, cid),
+            "bm25_rank": rank(bm25_ids, cid),
+            "rrf_score": score,
+        }
+        for cid, score in context
+    ]
+
+
 def _title_from_question(question: str) -> str:
     title = " ".join(question.split())
     if len(title) <= MAX_AUTO_TITLE_LENGTH:
@@ -83,6 +103,7 @@ async def chat(
     async def stream() -> AsyncIterator[str]:
         try:
             q_emb = (await embed_all([question]))[0]
+            summary = await ensure_summary(document_id)
 
             async with session_scope() as s:
                 history_rows = (
@@ -104,8 +125,8 @@ async def chat(
                 ranked_lists = [vec_ids]
                 if bm25_ids:
                     ranked_lists.append(bm25_ids)
-                fused = rrf(ranked_lists)
-                allowed_ids = [cid for cid, _ in fused[:CONTEXT_CHUNKS]]
+                context = rrf(ranked_lists)[:CONTEXT_CHUNKS]
+                allowed_ids = [cid for cid, _ in context]
                 if not allowed_ids:
                     yield _sse("error", {"detail": "no indexed chunks for this document"})
                     return
@@ -127,7 +148,7 @@ async def chat(
                     if (c := by_id.get(cid)) is not None
                 ]
 
-            messages = build_messages(context_chunks, history, question)
+            messages = build_messages(context_chunks, history, question, summary)
             settings = get_settings()
             client = AsyncOpenAI(
                 api_key=settings.openai_api_key,
@@ -167,6 +188,7 @@ async def chat(
                     role="assistant",
                     content=_strip_invalid_citations(full_text, set(cited)),
                     cited_chunk_ids=cited,
+                    retrieved_chunks=_retrieval_metadata(context, vec_ids, bm25_ids),
                 )
                 s.add(assistant_msg)
                 await s.flush()

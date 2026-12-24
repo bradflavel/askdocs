@@ -8,6 +8,7 @@ import { AppHeader } from "@/components/app-header";
 import { CitationPill } from "@/components/citation-pill";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { PassagesUsed } from "@/components/passages-used";
 import { RelativeTime } from "@/components/relative-time";
 import { Skeleton } from "@/components/skeleton";
 import { SourcePanel } from "@/components/source-panel";
@@ -15,6 +16,7 @@ import { useToast } from "@/components/toast";
 import {
   type Conversation,
   type Message,
+  type RetrievedChunk,
   UnauthenticatedError,
   deleteConversation,
   getMessages,
@@ -170,6 +172,7 @@ export default function ChatPage() {
       role: "user",
       content: q,
       cited_chunk_ids: [],
+      retrieved_chunks: null,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimisticUser]);
@@ -365,6 +368,7 @@ export default function ChatPage() {
                   content={m.content}
                   createdAt={m.created_at}
                   citedChunkIds={m.cited_chunk_ids}
+                  passages={m.retrieved_chunks}
                   onCitationClick={onCitationClick}
                 />
               </Fragment>
@@ -490,12 +494,14 @@ function MessageBubble({
   content,
   createdAt,
   citedChunkIds,
+  passages,
   onCitationClick,
 }: {
   role: "user" | "assistant";
   content: string;
   createdAt?: string;
   citedChunkIds?: number[];
+  passages?: RetrievedChunk[] | null;
   onCitationClick?: (chunkId: number) => void;
 }) {
   const allowed = citedChunkIds && new Set(citedChunkIds);
@@ -539,6 +545,9 @@ function MessageBubble({
         </div>
       ) : (
         <div className="whitespace-pre-wrap">{content}</div>
+      )}
+      {passages && passages.length > 0 && onCitationClick && (
+        <PassagesUsed passages={passages} onSelect={onCitationClick} />
       )}
     </div>
   );

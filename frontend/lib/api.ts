@@ -168,11 +168,24 @@ export type Conversation = {
   updated_at: string;
 };
 
+export type RetrievedChunk = {
+  chunk_id: number;
+  // Null if that search didn't return the chunk.
+  vector_rank: number | null;
+  bm25_rank: number | null;
+  rrf_score: number;
+  page_start: number | null;
+  page_end: number | null;
+  snippet: string;
+};
+
 export type Message = {
   id: number;
   role: "user" | "assistant";
   content: string;
   cited_chunk_ids: number[];
+  // Null on user messages, and on answers saved before this was recorded.
+  retrieved_chunks: RetrievedChunk[] | null;
   created_at: string;
 };
 

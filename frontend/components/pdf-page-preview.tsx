@@ -32,7 +32,9 @@ export function PdfPagePreview({ documentId, pageNumber, width }: Props) {
     setError(null);
     getDocumentFile(documentId)
       .then((buf) => {
-        if (!cancelled) setData(buf);
+        // pdf.js takes ownership of the buffer it's given, so pass it a copy
+        // and keep the cached one usable for the next citation.
+        if (!cancelled) setData(buf.slice(0));
       })
       .catch((err) => {
         if (!cancelled)

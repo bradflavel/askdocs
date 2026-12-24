@@ -342,10 +342,12 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Chat model
 - Options: `gpt-4o-mini` / `gpt-4o` / `gpt-5` / a non-OpenAI provider.
 - Chosen: `gpt-4o-mini`, configurable via `chat_model` env var. Cheap, fast, grounded-QA performance is fine. Swappable without code changes.
+- Update: also writes the document summaries, from the first 12 chunks only (at most ~6,000 tokens). That bounds the cost per document, but a long document's summary reflects its opening rather than the whole.
 
 ### Prompt structure
 - Options: single monolithic user message / system + context + user / system-with-context + history + user.
 - Chosen: system-with-context + history + user. Treats retrieved passages as grounding rather than prior turns; history is real user/assistant messages which models handle better than prose-y "HISTORY:" blocks.
+- Update: the system message now also carries a short summary of the document, marked as an overview. Broad questions used to get "I don't know" because no single passage matched them. The overview can't be cited, since only `[chunk:ID]` citations can be checked against a source, so claims that rest on it alone appear without a citation.
 
 ### History window
 - Options: none / last N tokens / last 6 messages (plan) / entire conversation.
@@ -435,6 +437,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Top-k per retriever vs final context size
 - Options: ask each retriever for 8 directly / fetch 20 from each, fuse, take top 8.
 - Chosen: 20 each → fuse → top 8. RRF needs candidate breadth to find chunks that rank well in *both* lists. Truncating to 8 before fusing throws away signal.
+- Update: the 8 context chunks are now saved with each answer, along with their vector rank, BM25 rank and RRF score, so the chat can show why each passage was picked.
 
 ### Empty BM25 result handling
 - Options: error out / fall back to vector-only / pass single-list to RRF.
@@ -463,6 +466,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Faithfulness measurement
 - Options: skip it (recall@5 + MRR only) / heuristic checks (e.g., are all numeric claims in the chunks?) / LLM-as-judge.
 - Chosen: LLM-as-judge with `gpt-4o-mini`. Heuristics miss paraphrased claims; human annotation doesn't scale. LLM judge is approximate but repeatable, fast, and cheap (~$0.03 per full run, far below my earlier $1 estimate).
+- Update: the eval doesn't pass a document summary, so its prompt is unchanged and results stay comparable with earlier runs. It therefore doesn't measure answers that use the overview.
 
 ### Judge model
 - Options: same model as the answer generator (`gpt-4o-mini`) / a stronger model (`gpt-4o`) / a different family.
@@ -724,6 +728,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Migration timing in prod
 - Options: run `alembic upgrade head` in a pre-deploy hook / init container / as part of the API container's CMD before uvicorn.
 - Chosen: in CMD before uvicorn. Single-instance deployment for the demo; if we ever scale to multiple replicas the migration moves to its own one-shot job to avoid races, but that's a deferred decision.
+- Update: still true for `0002`. It only adds two nullable columns, so it runs instantly and the previous version keeps working while the new one starts.
 
 ---
 
