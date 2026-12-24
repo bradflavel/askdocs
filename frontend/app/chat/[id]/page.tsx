@@ -148,11 +148,15 @@ export default function ChatPage() {
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
-  async function onSubmit(e: React.FormEvent) {
+  function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const q = question.trim();
     if (!q || streaming) return;
     setQuestion("");
+    void ask(q);
+  }
+
+  async function ask(q: string) {
     setError(null);
     setStreaming(true);
     setStreamedAnswer("");
@@ -231,7 +235,7 @@ export default function ChatPage() {
             onClick={() => router.push("/library")}
             className="rounded bg-neutral-900 px-2 py-1 text-xs text-white dark:bg-neutral-100 dark:text-neutral-900"
           >
-            new chat
+            New chat
           </button>
         </div>
         <ul className="flex-1 space-y-1 overflow-y-auto">
@@ -364,7 +368,7 @@ export default function ChatPage() {
                   <button
                     key={q}
                     type="button"
-                    onClick={() => setQuestion(q)}
+                    onClick={() => void ask(q)}
                     className="rounded-full border border-neutral-300 bg-white px-3 py-1 text-xs text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-300 dark:hover:bg-neutral-800"
                   >
                     {q}
@@ -385,7 +389,7 @@ export default function ChatPage() {
             }}
             className="absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-neutral-900 px-3 py-1.5 text-xs text-white shadow-lg hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
-            ↓ new content
+            ↓ New content
           </button>
         )}
         <form
@@ -407,7 +411,7 @@ export default function ChatPage() {
                 onClick={onStop}
                 className="rounded bg-red-600 px-4 py-2 text-white hover:bg-red-700"
               >
-                stop
+                Stop
               </button>
             ) : (
               <button
@@ -415,7 +419,7 @@ export default function ChatPage() {
                 disabled={!question.trim()}
                 className="rounded bg-neutral-900 px-4 py-2 text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
               >
-                ask
+                Ask
               </button>
             )}
           </div>
@@ -461,8 +465,8 @@ function MessageBubble({
           : "border border-neutral-200 bg-white text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
       }`}
     >
-      <div className="mb-1 text-[10px] uppercase tracking-wide opacity-60">
-        {role}
+      <div className="mb-1 text-xs opacity-60">
+        {role === "user" ? "You" : "AskDocs"}
       </div>
       {role === "assistant" ? (
         <div className="prose prose-sm max-w-none prose-p:my-2 prose-pre:my-2 prose-ul:my-2 prose-ol:my-2 prose-headings:mt-4 prose-headings:mb-2 dark:prose-invert">

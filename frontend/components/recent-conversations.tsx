@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { Skeleton } from "@/components/skeleton";
 import { type Conversation, listConversations } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 const RECENT_LIMIT = 5;
 
@@ -77,7 +78,7 @@ export function RecentConversations() {
                     {c.title ?? `Conversation ${c.id}`}
                   </div>
                   <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                    updated {new Date(c.updated_at).toLocaleString()}
+                    updated {formatDate(c.updated_at)}
                   </div>
                 </div>
                 <span className="ml-3 text-neutral-400 dark:text-neutral-500">

@@ -18,6 +18,7 @@ import {
   listDocuments,
   uploadDocument,
 } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
 export default function LibraryPage() {
   const router = useRouter();
@@ -212,8 +213,8 @@ export default function LibraryPage() {
                 <div className="min-w-0">
                   <div className="break-words font-medium">{d.filename}</div>
                   <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                    {d.page_count ?? "?"} pages · uploaded{" "}
-                    {new Date(d.uploaded_at).toLocaleString()}
+                    {d.page_count !== null && `${d.page_count} pages · `}
+                    uploaded {formatDate(d.uploaded_at)}
                   </div>
                   {d.error && (
                     <div className="text-xs text-red-600 dark:text-red-400">
@@ -229,7 +230,7 @@ export default function LibraryPage() {
                       disabled={creatingChatId === d.id}
                       className="rounded bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
                     >
-                      {creatingChatId === d.id ? "..." : "chat"}
+                      {creatingChatId === d.id ? "..." : "Chat"}
                     </button>
                   )}
                   <button

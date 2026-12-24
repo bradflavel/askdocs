@@ -62,7 +62,7 @@ export function SourcePanel({ chunkId, onClose }: Props) {
             onClick={onClose}
             className="text-xs text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 max-md:rounded max-md:border max-md:border-neutral-300 max-md:px-3 max-md:py-1.5 max-md:text-sm max-md:dark:border-neutral-700"
           >
-            close
+            Close
           </button>
         )}
       </div>
