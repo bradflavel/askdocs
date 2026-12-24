@@ -51,6 +51,15 @@ def _parse_citations(text: str, allowed: set[int]) -> list[int]:
     return list(dict.fromkeys(i for i in found if i in allowed))
 
 
+def _strip_invalid_citations(text: str, allowed: set[int]) -> str:
+    """Drop [chunk:N] tokens, and the spaces before them, whose id isn't allowed."""
+    return re.sub(
+        r"[ \t]*" + CITATION_RE.pattern,
+        lambda m: m.group(0) if int(m.group(1)) in allowed else "",
+        text,
+    )
+
+
 @router.post("")
 async def chat(
     body: ChatRequest,
@@ -148,7 +157,7 @@ async def chat(
                 assistant_msg = Message(
                     conversation_id=body.conversation_id,
                     role="assistant",
-                    content=full_text,
+                    content=_strip_invalid_citations(full_text, set(cited)),
                     cited_chunk_ids=cited,
                 )
                 s.add(assistant_msg)

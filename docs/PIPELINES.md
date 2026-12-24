@@ -178,8 +178,9 @@ On stream close — keep it simple, no mid-stream parsing:
 1. Regex-extract `\[chunk:(\d+)\]` from the assembled assistant message.
 2. **Filter extracted IDs against the allowed citation set** — the chunk IDs retrieved for this turn. Drop anything outside that set; the model occasionally hallucinates IDs like `[chunk:999999]`.
 3. Dedupe the survivors. Persist as `messages.cited_chunk_ids`.
+4. Strip the invalid `[chunk:N]` tokens from the message text before persisting `messages.content`.
 
-The frontend renders each surviving `[chunk:N]` as a clickable pill via a remark plugin that rewrites the MDAST (see [FRONTEND.md](FRONTEND.md#components)). IDs that didn't survive validation render as plain text — the transcript stays faithful to what the model wrote, but only real citations become interactive.
+The frontend renders each surviving `[chunk:N]` as a clickable pill via a remark plugin that rewrites the MDAST (see [FRONTEND.md](FRONTEND.md#components)). The plugin also drops any token that isn't in `cited_chunk_ids`, which covers messages saved before step 4 existed. While an answer is still streaming, every token shows as plain text because the validated list hasn't arrived yet.
 
 ### History window
 

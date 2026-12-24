@@ -444,7 +444,7 @@ export default function ChatPage() {
 function MessageBubble({
   role,
   content,
-  citedChunkIds = [],
+  citedChunkIds,
   onCitationClick,
 }: {
   role: "user" | "assistant";
@@ -452,7 +452,7 @@ function MessageBubble({
   citedChunkIds?: number[];
   onCitationClick?: (chunkId: number) => void;
 }) {
-  const allowed = new Set(citedChunkIds);
+  const allowed = citedChunkIds && new Set(citedChunkIds);
   return (
     <div
       className={`max-w-2xl rounded-lg px-4 py-3 ${

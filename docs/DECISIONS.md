@@ -357,6 +357,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Citation validation
 - Options: accept whatever the model emits / filter against the retrieved set.
 - Chosen: filter. Models occasionally hallucinate chunk ids like `[chunk:999999]`; keeping them out of `cited_chunk_ids` avoids polluting the clickable-pill render in Phase 3.
+- Update: invalid tokens are now also stripped from the saved message text and dropped when rendering, instead of staying visible as plain text.
 
 ### Message persistence timing
 - Options: insert user message upfront, assistant after stream / insert both in one transaction after stream close.
