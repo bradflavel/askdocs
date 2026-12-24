@@ -171,6 +171,20 @@ askdocs/
 
 ---
 
+## How I built this
+
+I used Claude Code to write most of the code. I planned the work, made the design calls, and reviewed and tested each change before it went in.
+
+- **Planned in phases.** [`docs/PLAN.md`](docs/PLAN.md) splits the build into four phases, each with a success gate I had to hit before moving on.
+- **Measured, not guessed.** Phase 3's gate was a before/after number for hybrid search, which is why the eval harness exists.
+- **Decisions written down.** [`docs/DECISIONS.md`](docs/DECISIONS.md) records the choices that had a real alternative, including ones I later reversed.
+- **Audited.** After deploying, I had GPT-5 Codex review the app. It raised 32 findings, and I chose which to fix and which to leave (Phase 5 in the decisions log).
+- **A mistake I learned from.** One of those audit fixes changed how PDFs are parsed. I merged it while backend CI was red, and short PDFs stopped working in production. I've since fixed it, added tests for it, and made CI run the full test suite.
+
+I can explain any part of the code, and the gaps listed under "Not in scope" are deliberate.
+
+---
+
 ## Not in scope
 
 These are deferred decisions, not oversights:
