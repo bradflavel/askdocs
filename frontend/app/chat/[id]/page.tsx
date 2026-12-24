@@ -40,7 +40,7 @@ export default function ChatPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
-  // Only used below md, where the conversation list is behind a toggle.
+  // Only used below lg, where the conversation list is behind a toggle.
   const [conversationsOpen, setConversationsOpen] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const [hasNewContent, setHasNewContent] = useState(false);
@@ -209,9 +209,9 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col max-md:h-dvh">
+    <div className="flex h-screen flex-col max-lg:h-dvh">
       <AppHeader />
-      <div className="border-b border-neutral-200 bg-white px-4 py-2 md:hidden dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="border-b border-neutral-200 bg-white px-4 py-2 lg:hidden dark:border-neutral-800 dark:bg-neutral-900">
         <button
           type="button"
           aria-expanded={conversationsOpen}
@@ -221,10 +221,10 @@ export default function ChatPage() {
           {conversationsOpen ? "✕ Close" : "☰ Conversations"}
         </button>
       </div>
-      <main className="flex flex-1 overflow-hidden max-md:relative">
+      <main className="flex flex-1 overflow-hidden max-lg:relative">
       <aside
-        className={`flex w-72 flex-col border-r border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900 max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-full max-md:border-r-0 ${
-          conversationsOpen ? "" : "max-md:hidden"
+        className={`flex w-72 flex-col border-r border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900 max-lg:absolute max-lg:inset-0 max-lg:z-20 max-lg:w-full max-lg:border-r-0 ${
+          conversationsOpen ? "" : "max-lg:hidden"
         }`}
       >
         <div className="mb-4 flex items-center justify-between">
@@ -279,7 +279,7 @@ export default function ChatPage() {
                     >
                       {c.title ?? `Conversation ${c.id}`}
                     </button>
-                    <div className="flex opacity-0 transition-opacity group-hover:opacity-100 max-md:opacity-100">
+                    <div className="flex opacity-0 transition-opacity group-hover:opacity-100 max-lg:opacity-100">
                       <button
                         type="button"
                         title="Rename"
@@ -313,7 +313,7 @@ export default function ChatPage() {
         </ul>
       </aside>
 
-      <section className="relative flex min-w-80 flex-1 flex-col max-md:min-w-0">
+      <section className="relative flex min-w-0 flex-1 flex-col">
         <div ref={transcriptRef} className="flex-1 space-y-4 overflow-y-auto p-6">
           {!loaded && (
             <>

@@ -58,4 +58,4 @@ Stream cancellation is wired via `AbortController` — the chat composer's "stop
 - `tailwindcss` + `@tailwindcss/typography` — styling and assistant-message prose
 - `next-themes` — dark mode with SSR-safe class flipping
 - `react-markdown` + `mdast-util-find-and-replace` — render assistant messages with an AST-level citation rewrite
-- `react-pdf` — inline PDF preview in the source panel (worker pulled from CDN)
+- `react-pdf` — inline PDF preview in the source panel (worker bundled with the app)
