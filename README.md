@@ -6,7 +6,8 @@ Ask grounded questions about your PDFs. Streamed answers with inline citations l
 
 ![AskDocs answering questions about the BERT paper, with the cited PDF page open in the source panel](frontend/public/screenshot.png)
 
-<!-- demo video: drag the MP4 here on GitHub -->
+
+https://github.com/user-attachments/assets/0d247dfb-efeb-4b2e-a92f-059e64ba93ff
 
 ---
 
