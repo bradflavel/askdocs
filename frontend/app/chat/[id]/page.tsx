@@ -40,6 +40,8 @@ export default function ChatPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  // Only used below md, where the conversation list is behind a toggle.
+  const [conversationsOpen, setConversationsOpen] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const [hasNewContent, setHasNewContent] = useState(false);
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -113,6 +115,7 @@ export default function ChatPage() {
     setStreamedAnswer("");
     setError(null);
     setSelectedChunkId(null);
+    setConversationsOpen(false);
     setLoaded(false);
     setAtBottom(true);
     setHasNewContent(false);
@@ -202,10 +205,24 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-screen flex-col max-md:h-dvh">
       <AppHeader />
-      <main className="flex flex-1 overflow-hidden">
-      <aside className="flex w-72 flex-col border-r border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="border-b border-neutral-200 bg-white px-4 py-2 md:hidden dark:border-neutral-800 dark:bg-neutral-900">
+        <button
+          type="button"
+          aria-expanded={conversationsOpen}
+          onClick={() => setConversationsOpen((open) => !open)}
+          className="rounded border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 dark:border-neutral-700 dark:text-neutral-200"
+        >
+          {conversationsOpen ? "✕ Close" : "☰ Conversations"}
+        </button>
+      </div>
+      <main className="flex flex-1 overflow-hidden max-md:relative">
+      <aside
+        className={`flex w-72 flex-col border-r border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900 max-md:absolute max-md:inset-0 max-md:z-20 max-md:w-full max-md:border-r-0 ${
+          conversationsOpen ? "" : "max-md:hidden"
+        }`}
+      >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-neutral-600 dark:text-neutral-400">
             Conversations
@@ -246,7 +263,10 @@ export default function ChatPage() {
                 ) : (
                   <div className="flex items-center gap-1">
                     <button
-                      onClick={() => router.push(`/chat/${c.id}`)}
+                      onClick={() => {
+                        setConversationsOpen(false);
+                        router.push(`/chat/${c.id}`);
+                      }}
                       className={`flex-1 truncate rounded px-2 py-2 text-left text-sm ${
                         isActive
                           ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
@@ -255,7 +275,7 @@ export default function ChatPage() {
                     >
                       {c.title ?? `Conversation ${c.id}`}
                     </button>
-                    <div className="flex opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="flex opacity-0 transition-opacity group-hover:opacity-100 max-md:opacity-100">
                       <button
                         type="button"
                         title="Rename"
@@ -289,7 +309,7 @@ export default function ChatPage() {
         </ul>
       </aside>
 
-      <section className="relative flex flex-1 flex-col">
+      <section className="relative flex min-w-80 flex-1 flex-col max-md:min-w-0">
         <div ref={transcriptRef} className="flex-1 space-y-4 overflow-y-auto p-6">
           {!loaded && (
             <>
