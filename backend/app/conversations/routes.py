@@ -32,6 +32,17 @@ async def load_owned_conversation(
     return conv
 
 
+def _conversation_out(conv: Conversation, document_filename: str) -> ConversationOut:
+    return ConversationOut(
+        id=conv.id,
+        document_id=conv.document_id,
+        document_filename=document_filename,
+        title=conv.title,
+        created_at=conv.created_at,
+        updated_at=conv.updated_at,
+    )
+
+
 @router.post("", response_model=ConversationOut, status_code=status.HTTP_201_CREATED)
 async def create_conversation(
     body: CreateConversationRequest,
@@ -46,7 +57,7 @@ async def create_conversation(
     session.add(conv)
     await session.commit()
     await session.refresh(conv)
-    return ConversationOut.model_validate(conv)
+    return _conversation_out(conv, doc.filename)
 
 
 @router.get("", response_model=list[ConversationOut])
@@ -55,12 +66,12 @@ async def list_conversations(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[ConversationOut]:
     result = await session.execute(
-        select(Conversation)
+        select(Conversation, Document.filename)
         .join(Document, Conversation.document_id == Document.id)
         .where(Document.user_id == user.id)
         .order_by(Conversation.updated_at.desc())
     )
-    return [ConversationOut.model_validate(c) for c in result.scalars()]
+    return [_conversation_out(conv, filename) for conv, filename in result]
 
 
 @router.get("/{conversation_id}/messages", response_model=list[MessageOut])
@@ -93,7 +104,10 @@ async def rename_conversation(
     conv.updated_at = func.now()
     await session.commit()
     await session.refresh(conv)
-    return ConversationOut.model_validate(conv)
+    filename = await session.scalar(
+        select(Document.filename).where(Document.id == conv.document_id)
+    )
+    return _conversation_out(conv, filename)
 
 
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)

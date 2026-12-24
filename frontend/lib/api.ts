@@ -157,6 +157,7 @@ export async function uploadDocument(
 export type Conversation = {
   id: number;
   document_id: number;
+  document_filename: string;
   title: string | null;
   created_at: string;
   updated_at: string;
@@ -242,6 +243,16 @@ export async function getChunk(chunkId: number): Promise<ChunkContent> {
   return res.json();
 }
 
+async function fetchDocumentFile(documentId: number): Promise<Response> {
+  const res = await apiFetch(`/documents/${documentId}/file`);
+  await throwIfBad(res, "load document file");
+  return res;
+}
+
+export async function getDocumentBlob(documentId: number): Promise<Blob> {
+  return (await fetchDocumentFile(documentId)).blob();
+}
+
 // Cache PDF ArrayBuffers per document so clicking multiple citations on
 // the same document doesn't re-download the whole file each time.
 // Stores the in-flight Promise rather than the resolved buffer so
@@ -251,11 +262,7 @@ const _documentFileCache = new Map<number, Promise<ArrayBuffer>>();
 export function getDocumentFile(documentId: number): Promise<ArrayBuffer> {
   const cached = _documentFileCache.get(documentId);
   if (cached) return cached;
-  const promise = (async () => {
-    const res = await apiFetch(`/documents/${documentId}/file`);
-    await throwIfBad(res, "load document file");
-    return res.arrayBuffer();
-  })();
+  const promise = fetchDocumentFile(documentId).then((res) => res.arrayBuffer());
   _documentFileCache.set(documentId, promise);
   // Drop the cache entry on failure so a retry can fetch again instead
   // of permanently caching the rejected promise.

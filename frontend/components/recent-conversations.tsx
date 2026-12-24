@@ -1,44 +1,54 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Skeleton } from "@/components/skeleton";
-import { type Conversation, listConversations } from "@/lib/api";
+import { useToast } from "@/components/toast";
+import {
+  type Conversation,
+  UnauthenticatedError,
+  deleteConversation,
+} from "@/lib/api";
 import { formatDate } from "@/lib/format";
 
 const RECENT_LIMIT = 5;
 
+type Props = {
+  conversations: Conversation[];
+  loaded: boolean;
+  onDeleted: (conversationId: number) => void;
+};
+
 /**
  * "Recent conversations" card list shown on the library page below the
- * documents list. Reads the user's conversations (already sorted by
+ * documents list. Takes the user's conversations (already sorted by
  * updated_at desc on the server) and renders the top few with a quick
- * jump-to-chat affordance. Fills the empty space the library page used
- * to leave below the documents.
+ * jump-to-chat affordance and a delete button. Fills the empty space the
+ * library page used to leave below the documents.
  */
-export function RecentConversations() {
+export function RecentConversations({ conversations, loaded, onDeleted }: Props) {
   const router = useRouter();
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const toast = useToast();
+  const [pendingDelete, setPendingDelete] = useState<Conversation | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    listConversations()
-      .then((convs) => {
-        if (!cancelled) {
-          setConversations(convs);
-          setLoaded(true);
-        }
-      })
-      .catch(() => {
-        // Auth failures are handled centrally by AuthBouncer; nothing
-        // useful to do here besides leaving the section empty.
-        if (!cancelled) setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  async function confirmDelete() {
+    const conv = pendingDelete;
+    setPendingDelete(null);
+    if (!conv) return;
+    setDeletingId(conv.id);
+    try {
+      await deleteConversation(conv.id);
+      onDeleted(conv.id);
+    } catch (err) {
+      if (err instanceof UnauthenticatedError) return;
+      toast.error(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   if (loaded && conversations.length === 0) {
     return null;
@@ -68,27 +78,51 @@ export function RecentConversations() {
       ) : (
         <ul className="space-y-2">
           {top.map((c) => (
-            <li key={c.id}>
+            <li
+              key={c.id}
+              className="flex items-center rounded border border-neutral-200 bg-white transition-colors hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
+            >
               <button
                 onClick={() => router.push(`/chat/${c.id}`)}
-                className="flex w-full items-center justify-between rounded border border-neutral-200 bg-white px-4 py-3 text-left transition-colors hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
+                className="flex min-w-0 flex-1 items-center justify-between px-4 py-3 text-left"
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">
                     {c.title ?? `Conversation ${c.id}`}
                   </div>
-                  <div className="text-xs text-neutral-500 dark:text-neutral-400">
-                    updated {formatDate(c.updated_at)}
+                  <div className="flex text-xs text-neutral-500 dark:text-neutral-400">
+                    <span className="truncate">{c.document_filename}</span>
+                    <span className="shrink-0 whitespace-pre">
+                      {" · "}updated {formatDate(c.updated_at)}
+                    </span>
                   </div>
                 </div>
                 <span className="ml-3 text-neutral-400 dark:text-neutral-500">
                   →
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => setPendingDelete(c)}
+                disabled={deletingId !== null}
+                aria-label={`Delete conversation ${c.title ?? `Conversation ${c.id}`}`}
+                className="shrink-0 py-3 pr-4 text-xs text-neutral-500 hover:text-red-600 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-red-400"
+              >
+                {deletingId === c.id ? "..." : "Delete"}
+              </button>
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete this conversation?"
+        body="This will permanently remove the conversation and all its messages."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
     </section>
   );
 }

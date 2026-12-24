@@ -854,6 +854,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### Pre-fetch as ArrayBuffer vs `httpHeaders` prop
 - Options: `<Document file={{url, httpHeaders: {Authorization: ...}}}>` / pre-fetch via authed `apiFetch` and pass the ArrayBuffer.
 - Chosen: pre-fetch. react-pdf's httpHeaders prop has flaky behaviour across pdf.js worker versions. Pre-fetching is one extra round-trip but works reliably; for ~800KB PDFs the user-visible delay is invisible against the pdf.js render time anyway.
+- Update: the library's Open and Download buttons fetch the file the same way, then use a blob URL. They skip the preview's in-memory cache so that large files aren't kept around. The URL is revoked after a minute, so reloading an opened tab later than that won't work; click Open again instead.
 
 ### Worker from CDN vs bundled
 - Options: copy `pdf.worker.min.mjs` to `public/` during build / load from `unpkg.com/pdfjs-dist@${version}`.
@@ -867,6 +868,7 @@ A short cheat-sheet so a reader doesn't mistake an early phase decision for the 
 ### `document_filename` on the chunk response vs separate document fetch
 - Options: hit `GET /documents/{id}` after `GET /chunks/{id}` to learn the filename / embed `document_filename` in the chunk response.
 - Chosen: embed. One DB join, one round-trip; the alternative was two round-trips for the same data. The chunk endpoint is already joining through documents for ownership anyway.
+- Update: conversation responses now carry `document_filename` too, for the same reason. Chats are titled from the first question, so the title no longer says which document they're about.
 
 ### DOCX preview behaviour
 - Options: render DOCX inline somehow (mammoth.js → HTML, or open in Office viewer) / fall back to text-only.
@@ -1018,6 +1020,7 @@ GPT-5 Codex audited the deployed app and raised 32 findings. The full triage liv
 ### Recent conversations placement
 - Options: another panel in the chat-page sidebar / a section on the library page below the documents / a separate `/conversations` route.
 - Chosen: below the documents on the library page. Library is where a signed-in user lands; the empty space below the document list is exactly where their attention is already. A separate route would split the surface area and add navigation complexity for marginal benefit.
+- Update: each item now has its own delete button, and the library page loads the list so the delete-document dialog can count the conversations that will go with it.
 
 ### Recent conversations: hide when empty
 - Options: always render the section with a "Nothing here yet" stub / hide the whole section when the list is empty.
@@ -1034,6 +1037,7 @@ GPT-5 Codex audited the deployed app and raised 32 findings. The full triage liv
 ### Chat page header layout
 - Options: drop the AppHeader for /chat to preserve the full-height three-panel layout / wrap the three-panel `<main>` in a flex column with the header on top.
 - Chosen: flex column with header on top. Loses ~56px of vertical space but keeps the persistent app identity across every signed-in screen. The transcript scroll area was already the dominant chunk of the viewport; trimming a header's worth doesn't meaningfully change reading comfort.
+- Update: a thin bar under the header now shows the document's filename. Below 1024px it shares the row with the Conversations button.
 
 ### Mobile collapse on the new header
 - Options: build a hamburger/drawer pattern for narrow viewports / accept fixed-height header that may overflow on phones.

@@ -30,7 +30,7 @@ Browser integration details (CORS allow-list, credentials policy, streaming head
 | POST | `/documents` | Upload file (multipart), start ingestion | ✓ |
 | GET | `/documents` | List user's documents | ✓ |
 | GET | `/documents/{id}` | Document metadata + status | ✓ |
-| GET | `/documents/{id}/file` | Stream the original document binary (used by the inline PDF preview) | ✓ |
+| GET | `/documents/{id}/file` | Stream the original document binary (used by the inline PDF preview and the library's Open and Download buttons) | ✓ |
 | DELETE | `/documents/{id}` | Delete document — cascades to chunks, conversations, messages | ✓ |
 | GET | `/chunks/{chunk_id}` | Fetch single chunk for citation panel (ownership verified via join through `documents`) | ✓ |
 | POST | `/conversations` | Create conversation bound to a specific document | ✓ |
@@ -99,11 +99,14 @@ Multipart upload. Field name: `file`. Server streams the body to disk while hash
 {
   "id": 7,
   "document_id": 42,
+  "document_filename": "paper.pdf",
   "title": "Questions about the paper",
   "created_at": "2026-04-22T10:10:00Z",
   "updated_at": "2026-04-22T10:10:00Z"
 }
 ```
+`GET /conversations` returns a list of these, and `PATCH /conversations/{id}` returns the renamed one. `document_filename` lets the frontend show which document a chat is about, since the title usually comes from the first question.
+
 **Errors:** `404` document not found or not owned by caller.
 
 ### `POST /chat`
@@ -156,7 +159,7 @@ The `document_filename` field lets the frontend decide whether to render an inli
 
 ### `GET /documents/{document_id}/file`
 
-Streams the original document binary so the inline PDF preview can render the cited page. Ownership is verified server-side. PDFs come back as `application/pdf`; DOCX as `application/octet-stream` (the frontend skips preview rendering and shows the chunk-content card only).
+Streams the original document binary so the inline PDF preview can render the cited page, and so the library can open or download the file. Ownership is verified server-side. PDFs come back as `application/pdf`; DOCX as `application/octet-stream` (the frontend skips preview rendering and shows the chunk-content card only).
 
 **Response `200`** — `Content-Disposition: attachment; filename="..."` plus the raw bytes.
 

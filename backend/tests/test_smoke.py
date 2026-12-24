@@ -76,6 +76,7 @@ async def test_register_upload_ask(tiny_pdf: Path) -> None:
             headers=headers,
         )
         assert conv_res.status_code == 201
+        assert conv_res.json()["document_filename"] == "tiny.pdf"
         conv_id = conv_res.json()["id"]
 
         async with client.stream(

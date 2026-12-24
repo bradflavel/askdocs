@@ -15,13 +15,18 @@ Three screens. Reuse the three-panel layout pattern from prior work; don't reinv
   - **Pause** while `document.visibilityState === "hidden"`; resume on `visibilitychange`.
   - Only poll doc IDs still in non-terminal states — drop each from the polled set as it becomes `ready` or `failed`.
 - Click a ready doc to start a new conversation against it (calls `POST /conversations` with the `document_id`, navigates to `/chat/[id]`).
+- **Open** and **Download** on each ready doc. `GET /documents/{id}/file` needs the bearer token, so `frontend/lib/document-file.ts` fetches the file with the token and uses a blob URL, revoked after a minute. DOCX files only get Download, because browsers can't display them.
+- Deleting a doc asks for confirmation and says how many conversations will be deleted with it.
+- **Recent conversations** lists the five most recently updated, each with its document's filename and a delete button.
 
 ### Chat view — `/chat/[conversationId]`
 
 Three panels:
 
-- **Left:** conversation list (rename, delete, new chat). Sorted by `updated_at` descending.
-- **Middle:** active chat transcript with streaming.
+A bar under the app header shows the filename of the document the chat is about.
+
+- **Left:** conversation list (rename, delete, new chat), with each document's filename under the title. Sorted by `updated_at` descending.
+- **Middle:** active chat transcript with streaming. Each saved message shows a relative time ("2 min ago") with the full date and time on hover, and a date divider appears where the day changes.
 - **Right:** citation panel — when the user clicks `[chunk:N]` in the assistant message, fetch `GET /chunks/{chunk_id}` and display `content` + `page_start`–`page_end` + source document.
 
 ### Upload flow

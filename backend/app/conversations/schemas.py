@@ -6,11 +6,10 @@ from pydantic import BaseModel, Field
 class ConversationOut(BaseModel):
     id: int
     document_id: int
+    document_filename: str
     title: str | None
     created_at: datetime
     updated_at: datetime
-
-    model_config = {"from_attributes": True}
 
 
 class CreateConversationRequest(BaseModel):
